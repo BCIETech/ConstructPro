@@ -3,7 +3,8 @@ import sys
 from datetime import datetime, timedelta
 
 # Ensure backend root is on sys.path
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # backend root, for `app`
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # sibling seed modules
 
 # Reconfigure stdout/stderr to UTF-8 to prevent charmap encoding errors on Windows
 if hasattr(sys.stdout, "reconfigure"):

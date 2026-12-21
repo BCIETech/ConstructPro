@@ -3,7 +3,8 @@ import sys
 from datetime import datetime, timedelta
 
 # Ensure backend root is on sys.path
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # backend root, for `app`
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # sibling seed modules
 
 from app.core.database import SessionLocal
 from app.models.entities import Project, Material, ProjectPayment, Customer, Quotation

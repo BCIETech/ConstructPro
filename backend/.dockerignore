@@ -18,3 +18,10 @@ coverage.xml
 *.log
 .pytest_cache/
 *.db
+
+# Secrets / local config must not be baked into the image
+.env
+.env.*
+!.env.example
+Dockerfile*
+.git

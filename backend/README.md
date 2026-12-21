@@ -58,7 +58,7 @@ Or using python / uvicorn directly:
 ```bash
 uv run python main.py
 # or
-uv run uvicorn app.main:app --reload --port 8001
+uv run uvicorn app.main:app --reload --port 8000
 ```
 
 Or using an activated virtual environment:
@@ -67,4 +67,4 @@ Or using an activated virtual environment:
 python main.py
 ```
 
-Access API documentation at `http://localhost:8001/docs`.
+Access API documentation at `http://localhost:8000/docs`.

@@ -1,21 +1,50 @@
 services:
-  db:
-    image: postgres:16-alpine
-    container_name: constructpro_db
+  postgres:
+    image: postgres:18
+    container_name: constructpro_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: constructpro
-      POSTGRES_PASSWORD: constructpro_dev
-      POSTGRES_DB: constructpro
-    ports:
-      - "5432:5432"
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U constructpro -d constructpro"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
+      - postgres_data:/var/lib/postgresql
+    ports:
+      - "${POSTGRES_PORT}:${DOCKER_POSTGRES_PORT}"
+    networks:
+      - internal
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  pgadmin:
+    image: dpage/pgadmin4:9.15
+    container_name: constructpro_pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
+      PGADMIN_CONFIG_SERVER_MODE: ${PGADMIN_CONFIG_SERVER_MODE}
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: ${PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED}
+    ports:
+      - "${PGADMIN_PORT}:${DOCKER_PGADMIN_PORT}"
+    depends_on:
+      - postgres
+    networks:
+      - internal
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  internal:
 
 volumes:
   postgres_data:
+  pgadmin_data:

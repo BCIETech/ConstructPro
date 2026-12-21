@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
     ENVIRONMENT: str = "development"
     HOST: str = "0.0.0.0"
-    PORT: int = 8001
+    PORT: int = 8000
     DATABASE_URL: str = "postgresql://constructpro:constructpro_dev@localhost:5432/constructpro"
     CORS_ORIGINS: List[str] = [
         "http://localhost:5173",

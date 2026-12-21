@@ -27,7 +27,6 @@ Thumbs.db
 .env
 .env.*
 !.env.example
-!.env.prod.example
 *.local
 
 # Logs
@@ -46,18 +45,18 @@ __pycache__/
 *$py.class
 *.so
 .Python
-build/
-develop-eggs/
+/backend/build/
+/backend/develop-eggs/
 dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
+/backend/downloads/
+/backend/eggs/
+/backend/.eggs/
+/backend/lib/
+/backend/lib64/
+/backend/parts/
+/backend/sdist/
+/backend/var/
+/backend/wheels/
 *.egg-info/
 .installed.cfg
 *.egg

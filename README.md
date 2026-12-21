@@ -53,14 +53,10 @@ The platform is designed with a decoupled client-server architecture:
 
 ```text
 ConstructPro/
-├── docker-compose.yml          # Container configuration (PostgreSQL, backend, frontend)
-├── docker-compose.dev.yml      # Development database container (PostgreSQL only)
-├── docker/
-│   ├── backend/
-│   │   └── Dockerfile.dev      # Development container for FastAPI backend
-│   └── frontend/
-│       └── Dockerfile.dev      # Development container for React frontend
+├── docker-compose.yml          # Full stack build (PostgreSQL, backend, frontend)
+├── docker-compose.dev.yml      # Dev tooling (PostgreSQL + pgAdmin)
 ├── backend/
+│   ├── Dockerfile / Dockerfile.dev  # Backend container images
 │   ├── app/
 │   │   ├── api/v1/             # REST endpoints (projects, materials, quotations, etc.)
 │   │   ├── core/               # Configuration, database connection, and settings
@@ -70,8 +66,9 @@ ConstructPro/
 │   │   └── main.py             # FastAPI entry point
 │   ├── pyproject.toml          # Python dependencies and packaging configuration
 │   ├── main.py                 # Backend launcher with auto-port conflict detection
-│   └── seed.py                 # Schema initialization utility
+│   └── scripts/seed.py         # Single entry point: schema + all seed scripts
 ├── frontend/
+│   ├── Dockerfile / Dockerfile.dev  # Frontend container images (+ nginx.conf)
 │   ├── src/
 │   │   ├── controllers/        # State management hooks and data fetching logic
 │   │   ├── models/             # TypeScript domain definitions and API client
@@ -106,7 +103,7 @@ docker compose -f docker-compose.dev.yml up -d
 
 *(Alternatively, to run the entire stack including backend and frontend in containers, run `docker compose up -d`)*
 
-This launches a PostgreSQL container named `constructpro_db` on port `5432`.
+This launches PostgreSQL (`constructpro_postgres`, host port `POSTGRES_PORT`, default `5434`) and pgAdmin (host port `PGADMIN_PORT`, default `5052`). Ports and credentials come from `.env` (see `.env.example`); point the backend `DATABASE_URL` at that Postgres port.
 
 To verify database status:
 
@@ -163,13 +160,13 @@ uv run --directory backend python main.py
 
 Or using uvicorn directly:
 ```bash
-uv run uvicorn app.main:app --reload --port 8001
+uv run uvicorn app.main:app --reload --port 8000
 ```
 
 The interactive API documentation is available at:
-- Swagger UI: `http://localhost:8001/docs`
-- ReDoc: `http://localhost:8001/redoc`
-- Health check: `http://localhost:8001/health`
+- Swagger UI: `http://localhost:8000/docs`
+- ReDoc: `http://localhost:8000/redoc`
+- Health check: `http://localhost:8000/health`
 
 ### 3. Frontend Setup
 
@@ -191,19 +188,19 @@ Start the development server:
 npm run dev
 ```
 
-Open your browser and navigate to `http://localhost:5174`.
+Open your browser and navigate to `http://localhost:5173`.
 
 ### 4. Production Deployment with Docker
 
 To deploy the production stack on a server:
 
 ```bash
-docker compose -f docker-compose.prod.yml up -d --build
+docker compose up -d --build
 ```
 
 This starts:
 - Database: PostgreSQL on port `5432` with data persisted in a Docker volume.
-- Backend: Production FastAPI server on port `8001` running with multiple workers.
+- Backend: Production FastAPI server on port `8000` running with multiple workers.
 - Frontend: High-performance Nginx reverse proxy on port `80`, serving pre-compiled static assets and forwarding `/api` calls to the backend container.
 
 ### 5. Seeding Database at Production
@@ -211,13 +208,13 @@ This starts:
 To populate the database with realistic Khmer data on a new server or freshly deployed container, run:
 
 ```bash
-docker compose -f docker-compose.prod.yml exec backend uv run constructpro --seed
+docker compose exec backend uv run constructpro --seed
 ```
 
 Or execute the script directly inside the backend container:
 
 ```bash
-docker compose -f docker-compose.prod.yml exec backend uv run python seed_khmer_data.py
+docker compose exec backend uv run python scripts/seed.py
 ```
 
 For local environments:

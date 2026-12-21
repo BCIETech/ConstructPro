@@ -1,10 +1,19 @@
 import enum
 from datetime import datetime
+
+from app.core.database import Base
 from sqlalchemy import (
-    Column, Integer, String, Float, Text, DateTime, Boolean, ForeignKey, Enum as SQLEnum
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
 )
 from sqlalchemy.orm import relationship
-from app.core.database import Base
+
 
 class ProjectStatus(str, enum.Enum):
     INQUIRY = "Inquiry"
@@ -36,6 +45,7 @@ class QuotationStatus(str, enum.Enum):
     REJECTED = "Rejected"
     EXPIRED = "Expired"
 
+
 class MaterialCategory(str, enum.Enum):
     PROFILE = "Profile"
     GLASS = "Glass"
@@ -43,6 +53,7 @@ class MaterialCategory(str, enum.Enum):
     HARDWARE = "Hardware"
     ACCESSORY = "Accessory"
     PANEL = "Panel"
+
 
 class StockMovementType(str, enum.Enum):
     RECEIPT = "Receipt"
@@ -52,6 +63,7 @@ class StockMovementType(str, enum.Enum):
     WASTAGE = "Wastage"
     RETURN = "Return"
     ADJUSTMENT = "Adjustment"
+
 
 class Customer(Base):
     __tablename__ = "customers"
@@ -63,9 +75,13 @@ class Customer(Base):
     company = Column(String(255), nullable=True)
     address = Column(Text, nullable=True)
     province = Column(String(100), default="Phnom Penh", nullable=True)
-    customer_type = Column(String(50), default="Retail", nullable=True)  # Retail, Business, Contractor
+    customer_type = Column(
+        String(50), default="Retail", nullable=True
+    )  # Retail, Business, Contractor
     lead_source = Column(String(50), default="Facebook", nullable=True)
-    default_payment_term_id = Column(Integer, ForeignKey("payment_terms.id"), nullable=True)
+    default_payment_term_id = Column(
+        Integer, ForeignKey("payment_terms.id"), nullable=True
+    )
     credit_limit = Column(Float, default=0.0)
     salesperson = Column(String(100), nullable=True, index=True)
     contact_person = Column(String(100), nullable=True)
@@ -73,11 +89,14 @@ class Customer(Base):
     notes = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
-    projects = relationship("Project", back_populates="customer", cascade="all, delete-orphan")
+    projects = relationship(
+        "Project", back_populates="customer", cascade="all, delete-orphan"
+    )
     quotations = relationship("Quotation", back_populates="customer")
     sales_orders = relationship("SalesOrder", back_populates="customer")
     invoices = relationship("Invoice", back_populates="customer")
     payments = relationship("Payment", back_populates="customer")
+
 
 class ProductCategory(Base):
     __tablename__ = "product_categories"
@@ -88,6 +107,7 @@ class ProductCategory(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     materials = relationship("Material", back_populates="category_rel")
+
 
 class Material(Base):
     __tablename__ = "materials"
@@ -116,6 +136,7 @@ class Material(Base):
     @property
     def available_stock(self) -> float:
         return max(0.0, (self.current_stock or 0.0) - (self.reserved_stock or 0.0))
+
 
 class Project(Base):
     __tablename__ = "projects"
@@ -155,13 +176,31 @@ class Project(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     customer = relationship("Customer", back_populates="projects")
-    items = relationship("ProjectItem", back_populates="project", cascade="all, delete-orphan")
+    items = relationship(
+        "ProjectItem", back_populates="project", cascade="all, delete-orphan"
+    )
     quotations = relationship("Quotation", back_populates="project")
-    material_requirements = relationship("ProjectMaterialRequirement", back_populates="project", cascade="all, delete-orphan")
-    payments = relationship("ProjectPayment", back_populates="project", cascade="all, delete-orphan")
-    worker_logs = relationship("ProjectWorkerLog", back_populates="project", cascade="all, delete-orphan")
-    tasks = relationship("ProjectTask", back_populates="project", cascade="all, delete-orphan", order_by="ProjectTask.sort_order")
-    documents = relationship("ProjectDocument", back_populates="project", cascade="all, delete-orphan")
+    material_requirements = relationship(
+        "ProjectMaterialRequirement",
+        back_populates="project",
+        cascade="all, delete-orphan",
+    )
+    payments = relationship(
+        "ProjectPayment", back_populates="project", cascade="all, delete-orphan"
+    )
+    worker_logs = relationship(
+        "ProjectWorkerLog", back_populates="project", cascade="all, delete-orphan"
+    )
+    tasks = relationship(
+        "ProjectTask",
+        back_populates="project",
+        cascade="all, delete-orphan",
+        order_by="ProjectTask.sort_order",
+    )
+    documents = relationship(
+        "ProjectDocument", back_populates="project", cascade="all, delete-orphan"
+    )
+
 
 class ProjectPayment(Base):
     __tablename__ = "project_payments"
@@ -170,12 +209,15 @@ class ProjectPayment(Base):
     project_id = Column(Integer, ForeignKey("projects.id"), nullable=False)
     amount = Column(Float, nullable=False)
     payment_date = Column(DateTime, default=datetime.utcnow)
-    payment_method = Column(String(50), default="Bank Transfer")  # Cash, Bank Transfer, Cheque, Credit Card
+    payment_method = Column(
+        String(50), default="Bank Transfer"
+    )  # Cash, Bank Transfer, Cheque, Credit Card
     reference_number = Column(String(100), nullable=True)
     notes = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     project = relationship("Project", back_populates="payments")
+
 
 class ProjectWorkerLog(Base):
     __tablename__ = "project_worker_logs"
@@ -190,12 +232,18 @@ class ProjectWorkerLog(Base):
 
     project = relationship("Project", back_populates="worker_logs")
 
+
 class ProjectTask(Base):
     __tablename__ = "project_tasks"
 
     id = Column(Integer, primary_key=True, index=True)
     task_id = Column(String(100), nullable=True, index=True)
-    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id = Column(
+        Integer,
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
     status = Column(String(50), default="Todo")
@@ -206,14 +254,25 @@ class ProjectTask(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     project = relationship("Project", back_populates="tasks")
-    subtasks = relationship("ProjectSubtask", back_populates="task", cascade="all, delete-orphan", order_by="ProjectSubtask.sort_order")
+    subtasks = relationship(
+        "ProjectSubtask",
+        back_populates="task",
+        cascade="all, delete-orphan",
+        order_by="ProjectSubtask.sort_order",
+    )
+
 
 class ProjectSubtask(Base):
     __tablename__ = "project_subtasks"
 
     id = Column(Integer, primary_key=True, index=True)
     subtask_id = Column(String(100), nullable=True, index=True)
-    task_id = Column(Integer, ForeignKey("project_tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    task_id = Column(
+        Integer,
+        ForeignKey("project_tasks.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     title = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
     progress = Column(Float, default=0.0)
@@ -225,11 +284,17 @@ class ProjectSubtask(Base):
 
     task = relationship("ProjectTask", back_populates="subtasks")
 
+
 class ProjectDocument(Base):
     __tablename__ = "project_documents"
 
     id = Column(Integer, primary_key=True, index=True)
-    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id = Column(
+        Integer,
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     name = Column(String(255), nullable=False)
     document_type = Column(String(100), default="Specification")
     file_name = Column(String(255), nullable=True)
@@ -241,12 +306,15 @@ class ProjectDocument(Base):
 
     project = relationship("Project", back_populates="documents")
 
+
 class ProjectItem(Base):
     __tablename__ = "project_items"
 
     id = Column(Integer, primary_key=True, index=True)
     project_id = Column(Integer, ForeignKey("projects.id"), nullable=False)
-    product_type = Column(String(100), nullable=False)  # Sliding Window, Casement Window, Glass Door, etc.
+    product_type = Column(
+        String(100), nullable=False
+    )  # Sliding Window, Casement Window, Glass Door, etc.
     description = Column(String(255), nullable=True)
     width_mm = Column(Float, nullable=False)
     height_mm = Column(Float, nullable=False)
@@ -259,6 +327,7 @@ class ProjectItem(Base):
 
     project = relationship("Project", back_populates="items")
 
+
 class ProjectMaterialRequirement(Base):
     __tablename__ = "project_material_requirements"
 
@@ -268,11 +337,14 @@ class ProjectMaterialRequirement(Base):
     required_qty = Column(Float, nullable=False)
     allocated_qty = Column(Float, default=0.0)
     wastage_percent = Column(Float, default=5.0)
-    status = Column(String(50), default="Pending") # Pending, Reserved, Shortage, Issued
+    status = Column(
+        String(50), default="Pending"
+    )  # Pending, Reserved, Shortage, Issued
     created_at = Column(DateTime, default=datetime.utcnow)
 
     project = relationship("Project", back_populates="material_requirements")
     material = relationship("Material", back_populates="requirements")
+
 
 class Quotation(Base):
     __tablename__ = "quotations"
@@ -307,7 +379,13 @@ class Quotation(Base):
 
     customer = relationship("Customer", back_populates="quotations")
     project = relationship("Project", back_populates="quotations")
-    lines = relationship("QuotationLine", back_populates="quotation", cascade="all, delete-orphan", order_by="QuotationLine.sort_order")
+    lines = relationship(
+        "QuotationLine",
+        back_populates="quotation",
+        cascade="all, delete-orphan",
+        order_by="QuotationLine.sort_order",
+    )
+
 
 class StockMovement(Base):
     __tablename__ = "stock_movements"
@@ -322,6 +400,7 @@ class StockMovement(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     material = relationship("Material", back_populates="movements")
+
 
 class Supplier(Base):
     __tablename__ = "suppliers"
@@ -340,6 +419,7 @@ class Supplier(Base):
 
     purchase_orders = relationship("PurchaseOrder", back_populates="supplier")
 
+
 class PurchaseOrder(Base):
     __tablename__ = "purchase_orders"
 
@@ -347,7 +427,9 @@ class PurchaseOrder(Base):
     po_number = Column(String(50), unique=True, index=True, nullable=False)
     supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=False)
     project_id = Column(Integer, ForeignKey("projects.id"), nullable=True)
-    status = Column(String(50), default="Draft")  # Draft, Ordered, In Transit, Received, Cancelled
+    status = Column(
+        String(50), default="Draft"
+    )  # Draft, Ordered, In Transit, Received, Cancelled
     total_cost = Column(Float, default=0.0)
     order_date = Column(DateTime, default=datetime.utcnow)
     expected_delivery_date = Column(DateTime, nullable=True)
@@ -357,13 +439,20 @@ class PurchaseOrder(Base):
 
     supplier = relationship("Supplier", back_populates="purchase_orders")
     project = relationship("Project")
-    items = relationship("PurchaseOrderItem", back_populates="purchase_order", cascade="all, delete-orphan")
+    items = relationship(
+        "PurchaseOrderItem",
+        back_populates="purchase_order",
+        cascade="all, delete-orphan",
+    )
+
 
 class PurchaseOrderItem(Base):
     __tablename__ = "purchase_order_items"
 
     id = Column(Integer, primary_key=True, index=True)
-    purchase_order_id = Column(Integer, ForeignKey("purchase_orders.id"), nullable=False)
+    purchase_order_id = Column(
+        Integer, ForeignKey("purchase_orders.id"), nullable=False
+    )
     material_id = Column(Integer, ForeignKey("materials.id"), nullable=False)
     quantity = Column(Float, nullable=False)
     unit_cost = Column(Float, default=0.0)
@@ -371,6 +460,7 @@ class PurchaseOrderItem(Base):
 
     purchase_order = relationship("PurchaseOrder", back_populates="items")
     material = relationship("Material")
+
 
 class CompanyProfile(Base):
     __tablename__ = "company_profile"
@@ -393,6 +483,7 @@ class CompanyProfile(Base):
     payment_rating_rules = Column(Text, nullable=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
+
 class PaymentTerm(Base):
     __tablename__ = "payment_terms"
 
@@ -400,12 +491,15 @@ class PaymentTerm(Base):
     name_en = Column(String(255), nullable=False)
     name_kh = Column(String(255), nullable=True)
     customer_count = Column(Integer, default=0)
-    milestones = Column(Text, nullable=False)  # JSON-encoded array of {milestone, trigger, percent, due}
+    milestones = Column(
+        Text, nullable=False
+    )  # JSON-encoded array of {milestone, trigger, percent, due}
     is_default = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
 # --- Phase 1 Sales App Entities ---
+
 
 class AppUser(Base):
     __tablename__ = "app_users"
@@ -413,7 +507,9 @@ class AppUser(Base):
     id = Column(Integer, primary_key=True, index=True)
     username = Column(String(100), unique=True, index=True, nullable=False)
     full_name = Column(String(150), nullable=False)
-    role = Column(String(50), nullable=False)  # Owner, Sales Manager, Sales, Accountant, Production
+    role = Column(
+        String(50), nullable=False
+    )  # Owner, Sales Manager, Sales, Accountant, Production
     monthly_quota = Column(Float, default=0.0)
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -437,7 +533,12 @@ class QuotationLine(Base):
     __tablename__ = "quotation_lines"
 
     id = Column(Integer, primary_key=True, index=True)
-    quotation_id = Column(Integer, ForeignKey("quotations.id", ondelete="CASCADE"), nullable=False, index=True)
+    quotation_id = Column(
+        Integer,
+        ForeignKey("quotations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     catalog_item_code = Column(String(50), nullable=False)
     item_name_kh = Column(String(255), nullable=False)
     item_name_en = Column(String(255), nullable=False)
@@ -458,7 +559,9 @@ class SalesOrder(Base):
     id = Column(Integer, primary_key=True, index=True)
     order_number = Column(String(50), unique=True, index=True, nullable=False)
     quotation_id = Column(Integer, ForeignKey("quotations.id"), nullable=True)
-    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=False, index=True)
+    customer_id = Column(
+        Integer, ForeignKey("customers.id"), nullable=False, index=True
+    )
     order_date = Column(String(20), nullable=False)
     requested_delivery_date = Column(String(20), nullable=True)
     salesperson = Column(String(100), nullable=True, index=True)
@@ -466,7 +569,9 @@ class SalesOrder(Base):
     site_address = Column(Text, nullable=True)
     discount_percent = Column(Float, default=0.0)
     vat_enabled = Column(Boolean, default=False)
-    stage = Column(String(50), default="Confirmed")  # Confirmed, In Production, Ready for Delivery, Cancelled
+    stage = Column(
+        String(50), default="Confirmed"
+    )  # Confirmed, In Production, Ready for Delivery, Cancelled
     prod_start_date = Column(String(20), nullable=True)
     ready_date = Column(String(20), nullable=True)
     ready_on_date = Column(String(20), nullable=True)
@@ -475,16 +580,30 @@ class SalesOrder(Base):
 
     customer = relationship("Customer", back_populates="sales_orders")
     quotation = relationship("Quotation", foreign_keys=[quotation_id])
-    lines = relationship("SalesOrderLine", back_populates="sales_order", cascade="all, delete-orphan", order_by="SalesOrderLine.sort_order")
-    delivery_notes = relationship("DeliveryNote", back_populates="sales_order", cascade="all, delete-orphan")
-    invoices = relationship("Invoice", back_populates="sales_order", cascade="all, delete-orphan")
+    lines = relationship(
+        "SalesOrderLine",
+        back_populates="sales_order",
+        cascade="all, delete-orphan",
+        order_by="SalesOrderLine.sort_order",
+    )
+    delivery_notes = relationship(
+        "DeliveryNote", back_populates="sales_order", cascade="all, delete-orphan"
+    )
+    invoices = relationship(
+        "Invoice", back_populates="sales_order", cascade="all, delete-orphan"
+    )
 
 
 class SalesOrderLine(Base):
     __tablename__ = "sales_order_lines"
 
     id = Column(Integer, primary_key=True, index=True)
-    sales_order_id = Column(Integer, ForeignKey("sales_orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    sales_order_id = Column(
+        Integer,
+        ForeignKey("sales_orders.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     catalog_item_code = Column(String(50), nullable=False)
     item_name_kh = Column(String(255), nullable=False)
     item_name_en = Column(String(255), nullable=False)
@@ -505,28 +624,46 @@ class DeliveryNote(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     dn_number = Column(String(50), unique=True, index=True, nullable=False)
-    sales_order_id = Column(Integer, ForeignKey("sales_orders.id", ondelete="CASCADE"), nullable=False, index=True)
-    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=False, index=True)
+    sales_order_id = Column(
+        Integer,
+        ForeignKey("sales_orders.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    customer_id = Column(
+        Integer, ForeignKey("customers.id"), nullable=False, index=True
+    )
     planned_date = Column(String(20), nullable=False)
     delivered_date = Column(String(20), nullable=True)
     driver = Column(String(100), nullable=True)
     vehicle = Column(String(100), nullable=True)
     delivery_address = Column(Text, nullable=True)
     received_by = Column(String(150), nullable=True)
-    status = Column(String(50), default="Scheduled")  # Scheduled, Out for Delivery, Delivered
+    status = Column(
+        String(50), default="Scheduled"
+    )  # Scheduled, Out for Delivery, Delivered
     created_at = Column(DateTime, default=datetime.utcnow)
 
     sales_order = relationship("SalesOrder", back_populates="delivery_notes")
     customer = relationship("Customer")
-    lines = relationship("DeliveryNoteLine", back_populates="delivery_note", cascade="all, delete-orphan")
+    lines = relationship(
+        "DeliveryNoteLine", back_populates="delivery_note", cascade="all, delete-orphan"
+    )
 
 
 class DeliveryNoteLine(Base):
     __tablename__ = "delivery_note_lines"
 
     id = Column(Integer, primary_key=True, index=True)
-    delivery_note_id = Column(Integer, ForeignKey("delivery_notes.id", ondelete="CASCADE"), nullable=False, index=True)
-    sales_order_line_id = Column(Integer, ForeignKey("sales_order_lines.id", ondelete="CASCADE"), nullable=False)
+    delivery_note_id = Column(
+        Integer,
+        ForeignKey("delivery_notes.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    sales_order_line_id = Column(
+        Integer, ForeignKey("sales_order_lines.id", ondelete="CASCADE"), nullable=False
+    )
     quantity = Column(Integer, default=1)
 
     delivery_note = relationship("DeliveryNote", back_populates="lines")
@@ -538,12 +675,21 @@ class Invoice(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     invoice_number = Column(String(50), unique=True, index=True, nullable=False)
-    sales_order_id = Column(Integer, ForeignKey("sales_orders.id", ondelete="CASCADE"), nullable=False, index=True)
-    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=False, index=True)
+    sales_order_id = Column(
+        Integer,
+        ForeignKey("sales_orders.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    customer_id = Column(
+        Integer, ForeignKey("customers.id"), nullable=False, index=True
+    )
     delivery_note_id = Column(Integer, ForeignKey("delivery_notes.id"), nullable=True)
     milestone_index = Column(Integer, default=0)
     milestone_label = Column(String(255), nullable=False)
-    milestone_trigger = Column(String(50), default="order")  # order, production, delivery
+    milestone_trigger = Column(
+        String(50), default="order"
+    )  # order, production, delivery
     issue_date = Column(String(20), nullable=False)
     due_date = Column(String(20), nullable=False)
     amount = Column(Float, nullable=False)
@@ -552,7 +698,9 @@ class Invoice(Base):
     sales_order = relationship("SalesOrder", back_populates="invoices")
     customer = relationship("Customer", back_populates="invoices")
     delivery_note = relationship("DeliveryNote")
-    payments = relationship("Payment", back_populates="invoice", cascade="all, delete-orphan")
+    payments = relationship(
+        "Payment", back_populates="invoice", cascade="all, delete-orphan"
+    )
 
 
 class Payment(Base):
@@ -560,8 +708,15 @@ class Payment(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     receipt_number = Column(String(50), unique=True, index=True, nullable=False)
-    invoice_id = Column(Integer, ForeignKey("invoices.id", ondelete="CASCADE"), nullable=False, index=True)
-    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=False, index=True)
+    invoice_id = Column(
+        Integer,
+        ForeignKey("invoices.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    customer_id = Column(
+        Integer, ForeignKey("customers.id"), nullable=False, index=True
+    )
     payment_date = Column(String(20), nullable=False)
     amount = Column(Float, nullable=False)
     method = Column(String(50), default="ABA Bank")
@@ -581,4 +736,3 @@ class ActivityLog(Base):
     message = Column(Text, nullable=False)
     target_route = Column(String(150), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
-

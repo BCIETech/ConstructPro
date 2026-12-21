@@ -44,7 +44,7 @@ export const InvoicesView: React.FC = () => {
   const totalBal = filtered.reduce((s, i) => s + i.balance, 0);
 
   const handleExport = () => {
-    const base = import.meta.env.VITE_API_URL || '/api/v1';
+    const base = '/api/v1';
     window.open(`${base}/invoices/export-csv`, '_blank');
   };
 

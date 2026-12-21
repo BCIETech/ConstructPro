@@ -168,7 +168,7 @@ export const Phase1DashboardView: React.FC = () => {
   }, [load, currentUser?.username]);
 
   const handleExportCsv = () => {
-    const base = import.meta.env.VITE_API_URL || '/api/v1';
+    const base = '/api/v1';
     window.open(`${base}/invoices/export-csv`, '_blank');
   };
 
