@@ -369,6 +369,7 @@ class Quotation(Base):
     discount_percent = Column(Float, default=0.0)
     discount_amount = Column(Float, default=0.0)
     vat_enabled = Column(Boolean, default=False)
+    vat_percent = Column(Float, default=10.0)
     tax_percent = Column(Float, default=0.0)
     total_amount = Column(Float, default=0.0)
     expected_profit = Column(Float, default=0.0)
@@ -570,6 +571,7 @@ class SalesOrder(Base):
     site_address = Column(Text, nullable=True)
     discount_percent = Column(Float, default=0.0)
     vat_enabled = Column(Boolean, default=False)
+    vat_percent = Column(Float, default=10.0)
     stage = Column(
         String(50), default="Confirmed"
     )  # Confirmed, In Production, Ready for Delivery, Cancelled

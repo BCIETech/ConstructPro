@@ -99,22 +99,22 @@ def build_target_summary(db: Session, current_user: AppUser, month: Optional[str
     for u in sales_users:
         achieved = r2(
             sum(
-                compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled)["net_total"]
+                compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled, o.vat_percent)["net_total"]
                 for o in all_orders
                 if o.salesperson == u.username and (o.order_date or "").startswith(month_prefix)
             )
         )
         open_quotes = [
             q for q in all_quotes
-            if is_current and q.salesperson == u.username and quotation_effective_status(q, today) in ("Draft", "Sent", "Approved")
+            if is_current and q.salesperson == u.username and quotation_effective_status(q, today) in ("Draft", "Pending Approval", "Sent", "Approved")
         ]  # past months have no forecast
         open_q_val = r2(
-            sum(compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled)["net_total"] for q in open_quotes)
+            sum(compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled, q.vat_percent)["net_total"] for q in open_quotes)
         )
         weighted = 0.0
         for q in open_quotes:
             st = quotation_effective_status(q, today)
-            net = compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled)["net_total"]
+            net = compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled, q.vat_percent)["net_total"]
             weight = 0.9 if st == "Approved" else 0.5 if st == "Sent" else 0.2
             weighted += net * weight
         forecast = r2(achieved + weighted)
@@ -199,7 +199,7 @@ def get_target_history(
     if is_sales_role(current_user):
         users_q = users_q.filter(AppUser.username == current_user.username)
     users = users_q.order_by(AppUser.id.asc()).all()
-    net = {o.id: compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled)["net_total"] for o in orders}
+    net = {o.id: compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled, o.vat_percent)["net_total"] for o in orders}
 
     out: List[TargetHistoryMonth] = []
     for key in keys:

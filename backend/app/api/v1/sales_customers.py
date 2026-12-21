@@ -177,7 +177,7 @@ def list_follow_ups(
         })
 
     waiting, expiring = [], []
-    for q in db.query(Quotation).filter(Quotation.status.in_(["Draft", "Sent"])).all():
+    for q in db.query(Quotation).filter(Quotation.status.in_(["Draft", "Pending Approval", "Sent"])).all():
         if mine and q.salesperson != current_user.username:
             continue
         c = q.customer
@@ -185,7 +185,7 @@ def list_follow_ups(
             "id": q.id, "quotation_number": q.quotation_number, "customer_id": q.customer_id,
             "customer_name": (c.company or c.name) if c else "–", "status": q.status,
             "quote_date": q.quote_date, "valid_until_date": q.valid_until_date,
-            "total": compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled)["grand_total"],
+            "total": compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled, q.vat_percent)["grand_total"],
             "days_to_expiry": diff_days(q.valid_until_date, today) if q.valid_until_date else None,
         }
         if item["days_to_expiry"] is not None and item["days_to_expiry"] <= 3:
@@ -342,7 +342,7 @@ def get_customer_detail(
             "quotation_number": q.quotation_number,
             "version": q.version or 1,
             "quote_date": q.quote_date or q.created_at.date().isoformat(),
-            "total": compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled)["grand_total"],
+            "total": compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled, q.vat_percent)["grand_total"],
             "status": quotation_effective_status(q),
         }
         for q in sorted(c.quotations, key=lambda x: x.id, reverse=True)
@@ -352,7 +352,7 @@ def get_customer_detail(
             "id": o.id,
             "order_number": o.order_number,
             "order_date": o.order_date,
-            "total": compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled)["grand_total"],
+            "total": compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled, o.vat_percent)["grand_total"],
             "status": so_effective_status(o),
         }
         for o in sorted(c.sales_orders, key=lambda x: x.id, reverse=True)

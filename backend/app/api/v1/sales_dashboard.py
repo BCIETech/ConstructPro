@@ -45,7 +45,7 @@ def get_nav_counts(
         invs = [i for i in invs if i.sales_order and i.sales_order.salesperson == current_user.username]
 
     return {
-        "quotes": sum(1 for q in quotes if quotation_effective_status(q, today) in ("Draft", "Sent", "Approved")),
+        "quotes": sum(1 for q in quotes if quotation_effective_status(q, today) in ("Draft", "Pending Approval", "Sent", "Approved")),
         "production": sum(1 for o in orders if so_effective_status(o) in PROD_COLUMNS),
         "deliveries": sum(1 for d in dns if d.status != "Delivered"),
         "invoices": sum(1 for i in invs if invoice_status(i, today) == "Overdue"),
@@ -78,10 +78,10 @@ def get_role_dashboard(
 
     # KPI metrics
     last30_orders = [o for o in all_orders if o.stage != "Cancelled" and diff_days(today, o.order_date) <= 30]
-    sales_30d = r2(sum(compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled)["grand_total"] for o in last30_orders))
+    sales_30d = r2(sum(compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled, o.vat_percent)["grand_total"] for o in last30_orders))
 
-    open_quotes = [q for q in all_quotes if quotation_effective_status(q, today) in ("Draft", "Sent", "Approved")]
-    open_quotes_val = r2(sum(compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled)["grand_total"] for q in open_quotes))
+    open_quotes = [q for q in all_quotes if quotation_effective_status(q, today) in ("Draft", "Pending Approval", "Sent", "Approved")]
+    open_quotes_val = r2(sum(compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled, q.vat_percent)["grand_total"] for q in open_quotes))
     expired_quotes = [q for q in all_quotes if quotation_effective_status(q, today) == "Expired"]
 
     won_cnt = sum(1 for q in all_quotes if quotation_effective_status(q, today) in ("Converted", "Approved"))
@@ -168,7 +168,7 @@ def get_role_dashboard(
             "customer_name": (q.customer.company or q.customer.name) if q.customer else "–",
             "salesperson": q.salesperson,
             "valid_until_date": q.valid_until_date,
-            "total": compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled)["grand_total"],
+            "total": compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled, q.vat_percent)["grand_total"],
             "status": quotation_effective_status(q, today),
         }
         for q in sorted(open_quotes + expired_quotes, key=lambda x: x.valid_until_date or "")
@@ -179,7 +179,7 @@ def get_role_dashboard(
         st = so_effective_status(o)
         if st in ("Closed", "Cancelled"):
             continue
-        tot = compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled)["grand_total"]
+        tot = compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled, o.vat_percent)["grand_total"]
         paid_pct = int(round((so_paid_amount(o) / tot) * 100)) if tot > 0 else 0
         open_orders.append({
             "id": o.id,

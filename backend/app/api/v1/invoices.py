@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.entities import AppUser, Invoice, Payment, PaymentTerm
-from app.schemas.sales_phase1 import InvoiceOut, PaymentCreateIn, PaymentOut, ReasonIn
+from app.schemas.sales_phase1 import InvoiceOut, InvoiceReviseIn, PaymentCreateIn, PaymentOut, ReasonIn
 from app.services.sales_workflow_service import (
     can_access_salesperson,
     compute_customer_stats,
@@ -60,7 +60,7 @@ def serialize_invoice(db: Session, inv: Invoice) -> InvoiceOut:
     c = inv.customer
     c_stats = compute_customer_stats(c) if c else {"rating": "New", "rating_label": "New customer"}
     term = db.query(PaymentTerm).filter(PaymentTerm.id == so.payment_term_id).first() if (so and so.payment_term_id) else None
-    order_total = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled)["grand_total"] if so else 0.0
+    order_total = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled, so.vat_percent)["grand_total"] if so else 0.0
 
     return InvoiceOut(
         id=inv.id,
@@ -232,6 +232,37 @@ def void_invoice(
     inv.voided = True
     inv.void_reason = payload.reason.strip()
     log_activity(db, today_str(), f"Invoice {inv.invoice_number} voided ({inv.void_reason})", f"/invoices/{inv.id}")
+    db.commit()
+    db.refresh(inv)
+    return serialize_invoice(db, inv)
+
+
+@invoices_router.put("/{invoice_id}/revise", response_model=InvoiceOut)
+def revise_invoice(
+    invoice_id: int,
+    payload: InvoiceReviseIn,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    """Change the amount / due date of an invoice that has no payment yet. The change is kept in the activity log."""
+    require_permission(current_user, "manage_invoices")
+    inv = db.query(Invoice).filter(Invoice.id == invoice_id).first()
+    if not inv:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    if inv.sales_order and not can_access_salesperson(current_user, inv.sales_order.salesperson):
+        raise HTTPException(status_code=403, detail="You can only revise invoices for your own customers")
+    if inv.voided:
+        raise HTTPException(status_code=400, detail="This invoice is void")
+    if inv.payments:
+        raise HTTPException(status_code=400, detail="This invoice already has payments – reverse them first")
+    old_amt, old_due = float(inv.amount or 0.0), inv.due_date
+    inv.amount = r2(payload.amount)
+    inv.due_date = payload.due_date
+    log_activity(
+        db, today_str(),
+        f"Invoice {inv.invoice_number} revised ({payload.reason.strip()}): ${old_amt:,.2f} → ${inv.amount:,.2f}, due {old_due} → {inv.due_date}",
+        f"/invoices/{inv.id}",
+    )
     db.commit()
     db.refresh(inv)
     return serialize_invoice(db, inv)

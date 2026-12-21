@@ -56,6 +56,7 @@ ROLE_PERMISSIONS: Dict[str, List[str]] = {
     "cancel_order": ["Owner", "Sales"],
     "amend_order": ["Owner", "Sales"],
     "manage_followups": ["Owner", "Sales"],
+    "manage_invoices": ["Owner", "Sales"],  # create / revise invoices (Sales: own customers only)
     "send_reminder": ["Owner", "Sales"],
     "export_invoices": ["Owner"],
     "manage_settings": ["Owner"],
@@ -179,11 +180,11 @@ def line_size_text(uom: str, width_mm: float, height_mm: float) -> str:
     return ""
 
 
-def compute_doc_totals(lines, discount_percent: float, vat_enabled: bool) -> Dict[str, float]:
+def compute_doc_totals(lines, discount_percent: float, vat_enabled: bool, vat_percent: float = 10.0) -> Dict[str, float]:
     sub = r2(sum(line_amount(l.uom, l.width_mm, l.height_mm, l.quantity, l.unit_price) for l in lines))
     disc = r2(sub * float(discount_percent or 0.0) / 100.0)
     net = r2(sub - disc)
-    vat = r2(net * 0.10) if vat_enabled else 0.0
+    vat = r2(net * float(vat_percent if vat_percent is not None else 10.0) / 100.0) if vat_enabled else 0.0
     total = r2(net + vat)
     return {"subtotal": sub, "discount_amount": disc, "net_total": net, "vat_amount": vat, "grand_total": total}
 
@@ -235,7 +236,7 @@ def parse_term_milestones(term: Optional[PaymentTerm]) -> List[Dict]:
 
 def quotation_effective_status(q: Quotation, ref_date: Optional[str] = None) -> str:
     ref = ref_date or today_str()
-    if q.status in ("Draft", "Sent") and q.valid_until_date and diff_days(ref, q.valid_until_date) > 0:
+    if q.status in ("Draft", "Pending Approval", "Sent") and q.valid_until_date and diff_days(ref, q.valid_until_date) > 0:
         return "Expired"
     return q.status
 
@@ -316,7 +317,7 @@ def so_effective_status(so: SalesOrder) -> str:
     else:
         st = so.stage
 
-    grand_total = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled)["grand_total"]
+    grand_total = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled, so.vat_percent)["grand_total"]
     if st == "Delivered" and so_paid_amount(so) >= grand_total - 0.05:
         return "Closed"
     return st
@@ -344,7 +345,7 @@ def compute_customer_stats(customer: Customer, ref_date: Optional[str] = None) -
     overdue = r2(sum(invoice_balance(i) for i in invs if invoice_status(i, ref) == "Overdue"))
     total_sales = r2(
         sum(
-            compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled)["grand_total"]
+            compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled, o.vat_percent)["grand_total"]
             for o in (customer.sales_orders or [])
             if o.stage != "Cancelled"
         )
@@ -411,7 +412,7 @@ def bill_for_trigger(
     if not term:
         term = db.query(PaymentTerm).filter(PaymentTerm.is_default == True).first() or db.query(PaymentTerm).first()
     milestones = parse_term_milestones(term)
-    grand_total = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled)["grand_total"]
+    grand_total = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled, so.vat_percent)["grand_total"]
 
     created: List[Invoice] = []
     for idx, ms in enumerate(milestones):

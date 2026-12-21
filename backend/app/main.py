@@ -76,6 +76,7 @@ def init_db(retries: int = 10, delay: int = 2):
                         ("site_address", "TEXT"),
                         ("discount_percent", "FLOAT DEFAULT 0.0"),
                         ("vat_enabled", "BOOLEAN DEFAULT FALSE"),
+                        ("vat_percent", "FLOAT DEFAULT 10.0"),
                         ("rejection_reason", "VARCHAR(255)"),
                         ("sales_order_id", "INTEGER"),
                     ]
@@ -91,6 +92,7 @@ def init_db(retries: int = 10, delay: int = 2):
                         ("deposit_confirm_note", "VARCHAR(255)"),
                         ("revision", "INTEGER DEFAULT 0"),
                         ("cancel_reason", "VARCHAR(255)"),
+                        ("vat_percent", "FLOAT DEFAULT 10.0"),
                     ],
                     "invoices": [
                         ("voided", "BOOLEAN DEFAULT FALSE"),

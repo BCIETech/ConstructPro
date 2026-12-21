@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models.entities import AppUser, CatalogItem, PaymentTerm, SalesOrder, SalesOrderLine
+from app.models.entities import AppUser, CatalogItem, Invoice, PaymentTerm, SalesOrder, SalesOrderLine
 from app.schemas.sales_phase1 import (
     DepositConfirmIn,
     DocumentLineOut,
@@ -19,8 +19,10 @@ from app.services.sales_workflow_service import (
     bill_for_trigger,
     can_access_salesperson,
     compute_customer_stats,
+    add_days_ymd,
     compute_doc_totals,
     deposit_confirm_rule,
+    generate_doc_number,
     get_current_user,
     invoice_balance,
     invoice_paid_amount,
@@ -49,7 +51,7 @@ def serialize_sales_order(db: Session, so: SalesOrder, hide_prices: bool = False
     c = so.customer
     c_stats = compute_customer_stats(c) if c else {"rating": "New"}
     term = db.query(PaymentTerm).filter(PaymentTerm.id == so.payment_term_id).first() if so.payment_term_id else None
-    tots = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled)
+    tots = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled, so.vat_percent)
     billed = so_billed_amount(so)
     paid = so_paid_amount(so)
 
@@ -100,7 +102,14 @@ def serialize_sales_order(db: Session, so: SalesOrder, hide_prices: bool = False
                     due=m["due"],
                     planned_amount=plan,
                     invoiced_amount=inv_sum,
-                    invoices=[{"id": i.id, "invoice_number": i.invoice_number, "status": invoice_status(i)} for i in mi],
+                    invoices=[
+                        {
+                            "id": i.id, "invoice_number": i.invoice_number, "status": invoice_status(i),
+                            "amount": r2(float(i.amount or 0.0)), "paid": r2(invoice_paid_amount(i)),
+                            "balance": r2(invoice_balance(i)), "due_date": i.due_date,
+                        }
+                        for i in mi
+                    ],
                     status=st_str,
                 )
             )
@@ -181,6 +190,7 @@ def serialize_sales_order(db: Session, so: SalesOrder, hide_prices: bool = False
         site_address=so.site_address or (c.address if c else ""),
         discount_percent=None if hide_prices else float(so.discount_percent or 0.0),
         vat_enabled=bool(so.vat_enabled),
+        vat_percent=float(so.vat_percent if so.vat_percent is not None else 10.0),
         stage=so.stage,
         status=so_effective_status(so),
         customer_po_number=so.customer_po_number,
@@ -386,7 +396,7 @@ def amend_order(
     if so.stage not in ("Confirmed", "In Production"):
         raise HTTPException(status_code=400, detail=f"Cannot amend an order that is {so.stage}")
 
-    old_total = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled)["grand_total"]
+    old_total = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled, so.vat_percent)["grand_total"]
     catalog = {ci.code: ci for ci in db.query(CatalogItem).all()}
     existing = {l.id: l for l in so.lines}
     keep_ids = {li.id for li in payload.lines if li.id}
@@ -429,6 +439,8 @@ def amend_order(
         so.discount_percent = payload.discount_percent
     if payload.vat_enabled is not None:
         so.vat_enabled = payload.vat_enabled
+    if payload.vat_percent is not None:
+        so.vat_percent = payload.vat_percent
     if payload.requested_delivery_date is not None:
         so.requested_delivery_date = payload.requested_delivery_date or None
     if payload.customer_po_number is not None:
@@ -438,7 +450,7 @@ def amend_order(
     if payload.notes is not None:
         so.notes = payload.notes
 
-    new_total = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled)["grand_total"]
+    new_total = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled, so.vat_percent)["grand_total"]
     if new_total <= 0:
         raise HTTPException(status_code=400, detail="Order total must be greater than 0")
 
@@ -466,3 +478,45 @@ def amend_order(
     db.commit()
     db.refresh(so)
     return {"order": serialize_sales_order(db, so, viewer_role=current_user.role), "warnings": warnings}
+
+
+@router.post("/{order_id}/milestones/{milestone_index}/invoice")
+def create_milestone_invoice(
+    order_id: int,
+    milestone_index: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    """Issue the invoice for one payment-term milestone that has no live invoice yet (e.g. after a void)."""
+    require_permission(current_user, "manage_invoices")
+    so = _load_order(db, order_id, current_user)
+    if so.stage == "Cancelled":
+        raise HTTPException(status_code=400, detail="This order is cancelled")
+    term = db.query(PaymentTerm).filter(PaymentTerm.id == so.payment_term_id).first() if so.payment_term_id else None
+    milestones = parse_term_milestones(term)
+    if not 0 <= milestone_index < len(milestones):
+        raise HTTPException(status_code=404, detail="Milestone not found")
+    if any(i.milestone_index == milestone_index for i in live_invoices(so.invoices)):
+        raise HTTPException(status_code=400, detail="This milestone already has an invoice – revise it instead")
+    ms = milestones[milestone_index]
+    total = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled, so.vat_percent)["grand_total"]
+    amount = r2(total * ms["percent"] / 100.0)
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="Nothing to invoice for this milestone")
+    today = today_str()
+    inv = Invoice(
+        invoice_number=generate_doc_number(db, "INV", Invoice, "invoice_number", today),
+        sales_order_id=so.id,
+        customer_id=so.customer_id,
+        milestone_index=milestone_index,
+        milestone_label=ms["label"],
+        milestone_trigger=ms["trigger"],
+        issue_date=today,
+        due_date=add_days_ymd(today, ms["days"]),
+        amount=amount,
+    )
+    db.add(inv)
+    db.flush()
+    log_activity(db, today, f"Invoice {inv.invoice_number} ({ms['label']}) created manually – ${amount:,.2f}", f"/invoices/{inv.id}")
+    db.commit()
+    return {"id": inv.id, "invoice_number": inv.invoice_number}

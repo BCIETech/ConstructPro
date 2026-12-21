@@ -49,11 +49,15 @@ from app.services.sales_workflow_service import (
 router = APIRouter()
 
 
+def _is_active_sales(db, username):
+    return bool(username) and db.query(AppUser).filter(AppUser.username == username, AppUser.role == "Sales", AppUser.is_active == True).first() is not None
+
+
 def serialize_quotation(db: Session, q: Quotation) -> QuotationPhase1Out:
     c = q.customer
     c_stats = compute_customer_stats(c) if c else {"rating": "New", "overdue": 0.0}
     term = db.query(PaymentTerm).filter(PaymentTerm.id == q.payment_term_id).first() if q.payment_term_id else None
-    tots = compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled)
+    tots = compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled, q.vat_percent)
 
     lines_out = [
         DocumentLineOut(
@@ -115,6 +119,7 @@ def serialize_quotation(db: Session, q: Quotation) -> QuotationPhase1Out:
         status=quotation_effective_status(q),
         discount_percent=float(q.discount_percent or 0.0),
         vat_enabled=bool(q.vat_enabled),
+        vat_percent=float(q.vat_percent if q.vat_percent is not None else 10.0),
         subtotal=tots["subtotal"],
         discount_amount=tots["discount_amount"],
         net_total=tots["net_total"],
@@ -132,7 +137,7 @@ def serialize_quotation(db: Session, q: Quotation) -> QuotationPhase1Out:
 
 
 def _days_to_expiry(q: Quotation) -> Optional[int]:
-    if q.status not in ("Draft", "Sent") or not q.valid_until_date:
+    if q.status not in ("Draft", "Pending Approval", "Sent") or not q.valid_until_date:
         return None
     return diff_days(q.valid_until_date, today_str())
 
@@ -205,11 +210,11 @@ def create_quotation(
         raise HTTPException(status_code=400, detail="Valid-until date must be on or after quotation date")
 
     lines = _build_quote_lines(db, payload.lines)
-    tots = compute_doc_totals(lines, payload.discount_percent, payload.vat_enabled)
+    tots = compute_doc_totals(lines, payload.discount_percent, payload.vat_enabled, payload.vat_percent)
     if tots["grand_total"] <= 0:
         raise HTTPException(status_code=400, detail="Add at least one line item with a price")
 
-    sp = current_user.username if is_sales_role(current_user) else (payload.salesperson or customer.salesperson or current_user.username)
+    sp = payload.salesperson if _is_active_sales(db, payload.salesperson) else (current_user.username if is_sales_role(current_user) else (customer.salesperson or current_user.username))
     term_id = payload.payment_term_id or customer.default_payment_term_id
     if not term_id:
         default_term = db.query(PaymentTerm).filter(PaymentTerm.is_default == True).first() or db.query(PaymentTerm).first()
@@ -225,11 +230,12 @@ def create_quotation(
         quote_date=q_date,
         valid_until_date=v_date,
         site_address=payload.site_address or customer.address or "",
-        status="Sent" if payload.status == "Sent" else "Draft",
+        status="Sent" if payload.status == "Sent" and current_user.role == "Owner" else "Draft",
         discount_percent=payload.discount_percent,
         discount_amount=tots["discount_amount"],
         vat_enabled=payload.vat_enabled,
-        tax_percent=10.0 if payload.vat_enabled else 0.0,
+        vat_percent=payload.vat_percent,
+        tax_percent=payload.vat_percent if payload.vat_enabled else 0.0,
         subtotal=tots["subtotal"],
         total_amount=tots["grand_total"],
         notes=payload.notes if payload.notes is not None else DEFAULT_QUOTE_NOTES,
@@ -276,8 +282,10 @@ def update_quotation(
 
     data = payload.model_dump(exclude_unset=True)
     new_lines_in = data.pop("lines", None)
+    if current_user.role != "Owner":
+        data.pop("status", None)  # Sales move a quotation through the approval endpoints only
     for k, v in data.items():
-        if k == "salesperson" and is_sales_role(current_user):
+        if k == "salesperson" and not _is_active_sales(db, v):
             continue
         setattr(q, k, v)
 
@@ -289,10 +297,10 @@ def update_quotation(
     if q.quote_date and q.valid_until_date and diff_days(q.valid_until_date, q.quote_date) < 0:
         raise HTTPException(status_code=400, detail="Valid-until date must be on or after quotation date")
 
-    tots = compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled)
+    tots = compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled, q.vat_percent)
     q.subtotal = tots["subtotal"]
     q.discount_amount = tots["discount_amount"]
-    q.tax_percent = 10.0 if q.vat_enabled else 0.0
+    q.tax_percent = q.vat_percent if q.vat_enabled else 0.0
     q.total_amount = tots["grand_total"]
 
     log_activity(db, today_str(), f"Quotation {q.quotation_number} updated", f"/quotations/{q.id}")
@@ -313,10 +321,75 @@ def send_quotation(
         raise HTTPException(status_code=404, detail="Quotation not found")
     if not can_access_salesperson(current_user, q.salesperson):
         raise HTTPException(status_code=403, detail="Not allowed")
+    if current_user.role != "Owner":
+        raise HTTPException(status_code=403, detail="Ask the Owner to approve this quotation – approving sends it")
     q.status = "Sent"
     if q.valid_until_date and diff_days(today_str(), q.valid_until_date) > 0:
         q.valid_until_date = add_days_ymd(today_str(), 15)
     log_activity(db, today_str(), f"Quotation {q.quotation_number} marked as Sent", f"/quotations/{q.id}")
+    db.commit()
+    db.refresh(q)
+    return serialize_quotation(db, q)
+
+
+@router.post("/{quotation_id}/request-approval", response_model=QuotationPhase1Out)
+def request_owner_approval(
+    quotation_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_permission(current_user, "manage_quotes")
+    q = db.query(Quotation).filter(Quotation.id == quotation_id).first()
+    if not q:
+        raise HTTPException(status_code=404, detail="Quotation not found")
+    if not can_access_salesperson(current_user, q.salesperson):
+        raise HTTPException(status_code=403, detail="Not allowed")
+    if q.status != "Draft":
+        raise HTTPException(status_code=400, detail="Only a draft can be sent for approval")
+    q.status = "Pending Approval"
+    log_activity(db, today_str(), f"Quotation {q.quotation_number} sent to the Owner for approval", f"/quotations/{q.id}")
+    db.commit()
+    db.refresh(q)
+    return serialize_quotation(db, q)
+
+
+@router.post("/{quotation_id}/owner-approve", response_model=QuotationPhase1Out)
+def owner_approve_quotation(
+    quotation_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    if current_user.role != "Owner":
+        raise HTTPException(status_code=403, detail="Only the Owner can approve a quotation")
+    q = db.query(Quotation).filter(Quotation.id == quotation_id).first()
+    if not q:
+        raise HTTPException(status_code=404, detail="Quotation not found")
+    if q.status != "Pending Approval":
+        raise HTTPException(status_code=400, detail="This quotation is not waiting for approval")
+    q.status = "Sent"
+    if q.valid_until_date and diff_days(today_str(), q.valid_until_date) > 0:
+        q.valid_until_date = add_days_ymd(today_str(), 15)
+    log_activity(db, today_str(), f"Quotation {q.quotation_number} approved by the Owner and sent", f"/quotations/{q.id}")
+    db.commit()
+    db.refresh(q)
+    return serialize_quotation(db, q)
+
+
+@router.post("/{quotation_id}/return-to-draft", response_model=QuotationPhase1Out)
+def return_quotation_to_draft(
+    quotation_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    if current_user.role != "Owner":
+        raise HTTPException(status_code=403, detail="Only the Owner can return a quotation to draft")
+    q = db.query(Quotation).filter(Quotation.id == quotation_id).first()
+    if not q:
+        raise HTTPException(status_code=404, detail="Quotation not found")
+    if q.status != "Pending Approval":
+        raise HTTPException(status_code=400, detail="Nothing to return")
+    q.status = "Draft"
+    log_activity(db, today_str(), f"Quotation {q.quotation_number} returned to draft by the Owner", f"/quotations/{q.id}")
     db.commit()
     db.refresh(q)
     return serialize_quotation(db, q)
@@ -419,6 +492,7 @@ def convert_quotation_to_so(
         site_address=q.site_address,
         discount_percent=q.discount_percent,
         vat_enabled=q.vat_enabled,
+        vat_percent=q.vat_percent,
         stage="Confirmed",
         customer_po_number=(payload.customer_po_number or "").strip() or None,
         notes=q.notes,

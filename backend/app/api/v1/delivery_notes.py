@@ -197,7 +197,7 @@ def confirm_delivered(
     dn.delivered_date = d_date
     dn.received_by = payload.received_by.strip()
 
-    sub = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled)["subtotal"]
+    sub = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled, so.vat_percent)["subtotal"]
     delivered_value = 0.0
     for dl in dn.lines:
         sol: SalesOrderLine = dl.sales_order_line

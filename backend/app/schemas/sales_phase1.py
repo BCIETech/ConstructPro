@@ -170,6 +170,7 @@ class QuotationPhase1Create(BaseModel):
     site_address: Optional[str] = ""
     discount_percent: float = Field(0.0, ge=0, le=100)
     vat_enabled: bool = False
+    vat_percent: float = Field(10.0, ge=0, le=100)
     notes: Optional[str] = None
     status: str = "Draft"  # Draft or Sent
     lines: List[DocumentLineIn] = Field(..., min_length=1)
@@ -184,6 +185,7 @@ class QuotationPhase1Update(BaseModel):
     site_address: Optional[str] = None
     discount_percent: Optional[float] = Field(default=None, ge=0, le=100)
     vat_enabled: Optional[bool] = None
+    vat_percent: Optional[float] = Field(default=None, ge=0, le=100)
     notes: Optional[str] = None
     status: Optional[str] = None
     lines: Optional[List[DocumentLineIn]] = None
@@ -234,6 +236,7 @@ class QuotationPhase1Out(BaseModel):
     status: str
     discount_percent: float
     vat_enabled: bool
+    vat_percent: float = 10.0
     subtotal: float
     discount_amount: float
     net_total: float
@@ -270,6 +273,7 @@ class SalesOrderOut(BaseModel):
     site_address: Optional[str] = None
     discount_percent: Optional[float] = None
     vat_enabled: bool = False
+    vat_percent: float = 10.0
     stage: str
     status: str
     customer_po_number: Optional[str] = None
@@ -307,6 +311,12 @@ class ReasonIn(BaseModel):
     reason: str = Field(..., min_length=3, max_length=255)
 
 
+class InvoiceReviseIn(BaseModel):
+    amount: float = Field(..., gt=0)
+    due_date: str
+    reason: str = Field(..., min_length=3, max_length=255)
+
+
 class AmendLineIn(DocumentLineIn):
     id: Optional[int] = None  # existing line id; omit for a new line
 
@@ -316,6 +326,7 @@ class SalesOrderAmendIn(BaseModel):
     lines: List[AmendLineIn] = Field(..., min_length=1)
     discount_percent: Optional[float] = Field(default=None, ge=0, le=100)
     vat_enabled: Optional[bool] = None
+    vat_percent: Optional[float] = Field(default=None, ge=0, le=100)
     requested_delivery_date: Optional[str] = None
     customer_po_number: Optional[str] = None
     site_address: Optional[str] = None
