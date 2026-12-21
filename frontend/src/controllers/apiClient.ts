@@ -1,5 +1,15 @@
 const BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
+let activeUserId = 'owner';
+
+export function setActiveUserId(username: string): void {
+  activeUserId = username || 'owner';
+}
+
+export function getActiveUserId(): string {
+  return activeUserId;
+}
+
 export class ApiError extends Error {
   public status: number;
   public details?: any;
@@ -14,9 +24,10 @@ export class ApiError extends Error {
 
 export async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${BASE_URL}${endpoint}`;
-  const headers = {
+  const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...(options.headers || {}),
+    'X-User-Id': activeUserId,
+    ...(options.headers as Record<string, string> || {}),
   };
 
   try {

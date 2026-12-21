@@ -3,61 +3,45 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.core.database import get_db
-from app.models.entities import CompanyProfile, PaymentTerm
+from app.models.entities import AppUser, CompanyProfile, Customer, PaymentTerm
 from app.schemas.schemas import (
     CompanyProfileSchema, CompanyProfileOut,
     PaymentTermCreate, PaymentTermUpdate, PaymentTermOut, PaymentTermMilestone
 )
+from app.services.sales_workflow_service import get_current_user, require_permission
 
 router = APIRouter()
 
 DEFAULT_PAYMENT_TERMS = [
     {
-        "name_en": "Deposit 50% / Balance on delivery",
-        "name_kh": "កក់ ៥០% / នៅសល់ពេលដឹកជញ្ជូន",
-        "customer_count": 3,
+        "name_en": "Standard 30% / 50% / 20%",
+        "name_kh": "កក់ ៣០% មុនផលិត / ៥០% ពេលផលិត / ២០% ពេលដឹកជញ្ជូន",
+        "customer_count": 0,
         "is_default": True,
         "milestones": [
-            {"milestone": "Deposit 50%", "trigger": "Order confirmed", "percent": 50.0, "due": "Same day"},
-            {"milestone": "Balance on delivery", "trigger": "Delivery", "percent": 50.0, "due": "Same day"}
+            {"milestone": "Deposit 30% – before production", "trigger": "Order confirmed", "percent": 30.0, "due": "+3 days"},
+            {"milestone": "50% – production started", "trigger": "Production started", "percent": 50.0, "due": "+7 days"},
+            {"milestone": "Final 20% – on delivery", "trigger": "Delivery", "percent": 20.0, "due": "+3 days"}
         ]
     },
     {
-        "name_en": "50% Deposit / 40% Delivery / 10% After installation",
-        "name_kh": "កក់ ៥០% / ដឹក ៤០% / ក្រោយដំឡើង ១០%",
-        "customer_count": 1,
-        "is_default": False,
-        "milestones": [
-            {"milestone": "Deposit 50%", "trigger": "Order confirmed", "percent": 50.0, "due": "Same day"},
-            {"milestone": "On delivery 40%", "trigger": "Delivery", "percent": 40.0, "due": "+3 days"},
-            {"milestone": "After installation 10%", "trigger": "Installation done", "percent": 10.0, "due": "+7 days"}
-        ]
-    },
-    {
-        "name_en": "Net 15 days after delivery",
-        "name_kh": "បង់ក្នុងរយៈពេល ១៥ថ្ងៃ",
-        "customer_count": 1,
-        "is_default": False,
-        "milestones": [
-            {"milestone": "Full payment (Net 15)", "trigger": "Delivery", "percent": 100.0, "due": "+15 days"}
-        ]
-    },
-    {
-        "name_en": "Net 30 days after delivery",
-        "name_kh": "បង់ក្នុងរយៈពេល ៣០ថ្ងៃ",
-        "customer_count": 2,
-        "is_default": False,
-        "milestones": [
-            {"milestone": "Full payment (Net 30)", "trigger": "Delivery", "percent": 100.0, "due": "+30 days"}
-        ]
-    },
-    {
-        "name_en": "100% before delivery",
-        "name_kh": "បង់ ១០០% មុនដឹកជញ្ជូន",
+        "name_en": "Contractor 30% / 50% / 20% (final Net 30)",
+        "name_kh": "អ្នកម៉ៅការ ៣០% / ៥០% / ២០%",
         "customer_count": 0,
         "is_default": False,
         "milestones": [
-            {"milestone": "Full payment in advance", "trigger": "Order confirmed", "percent": 100.0, "due": "Same day"}
+            {"milestone": "Deposit 30% – before production", "trigger": "Order confirmed", "percent": 30.0, "due": "+7 days"},
+            {"milestone": "50% – production started", "trigger": "Production started", "percent": 50.0, "due": "+15 days"},
+            {"milestone": "Final 20% – Net 30 after delivery", "trigger": "Delivery", "percent": 20.0, "due": "+30 days"}
+        ]
+    },
+    {
+        "name_en": "100% before production",
+        "name_kh": "បង់ ១០០% មុនផលិត",
+        "customer_count": 0,
+        "is_default": False,
+        "milestones": [
+            {"milestone": "Full payment before production", "trigger": "Order confirmed", "percent": 100.0, "due": "+3 days"}
         ]
     }
 ]
@@ -70,7 +54,7 @@ DEFAULT_RATING_RULES = json.dumps([
     {"rating": "New", "label": "New customer", "description": "No payment history yet"}
 ])
 
-def _format_payment_term(t: PaymentTerm) -> dict:
+def _format_payment_term(t: PaymentTerm, actual_customer_count: int = None) -> dict:
     try:
         miles = json.loads(t.milestones) if t.milestones else []
     except Exception:
@@ -79,7 +63,7 @@ def _format_payment_term(t: PaymentTerm) -> dict:
         "id": t.id,
         "name_en": t.name_en,
         "name_kh": t.name_kh,
-        "customer_count": t.customer_count or 0,
+        "customer_count": actual_customer_count if actual_customer_count is not None else (t.customer_count or 0),
         "is_default": bool(t.is_default),
         "milestones": miles,
         "created_at": t.created_at
@@ -114,7 +98,12 @@ def get_company_profile(db: Session = Depends(get_db)):
     return profile
 
 @router.put("/company-profile", response_model=CompanyProfileOut)
-def update_company_profile(payload: CompanyProfileSchema, db: Session = Depends(get_db)):
+def update_company_profile(
+    payload: CompanyProfileSchema,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_permission(current_user, "manage_settings")
     profile = db.query(CompanyProfile).first()
     if not profile:
         profile = CompanyProfile(**payload.model_dump())
@@ -145,10 +134,19 @@ def get_payment_terms(db: Session = Depends(get_db)):
         db.commit()
         terms = db.query(PaymentTerm).order_by(PaymentTerm.id.asc()).all()
 
-    return [_format_payment_term(t) for t in terms]
+    counts = {}
+    for (tid,) in db.query(Customer.default_payment_term_id).all():
+        if tid is not None:
+            counts[tid] = counts.get(tid, 0) + 1
+    return [_format_payment_term(t, counts.get(t.id, 0)) for t in terms]
 
 @router.post("/payment-terms", response_model=PaymentTermOut, status_code=status.HTTP_201_CREATED)
-def create_payment_term(payload: PaymentTermCreate, db: Session = Depends(get_db)):
+def create_payment_term(
+    payload: PaymentTermCreate,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_permission(current_user, "manage_settings")
     miles_json = json.dumps([m.model_dump() for m in payload.milestones])
     pt = PaymentTerm(
         name_en=payload.name_en,
@@ -163,7 +161,13 @@ def create_payment_term(payload: PaymentTermCreate, db: Session = Depends(get_db
     return _format_payment_term(pt)
 
 @router.put("/payment-terms/{term_id}", response_model=PaymentTermOut)
-def update_payment_term(term_id: int, payload: PaymentTermUpdate, db: Session = Depends(get_db)):
+def update_payment_term(
+    term_id: int,
+    payload: PaymentTermUpdate,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_permission(current_user, "manage_settings")
     pt = db.query(PaymentTerm).filter(PaymentTerm.id == term_id).first()
     if not pt:
         raise HTTPException(status_code=404, detail="Payment term not found")
@@ -184,7 +188,12 @@ def update_payment_term(term_id: int, payload: PaymentTermUpdate, db: Session = 
     return _format_payment_term(pt)
 
 @router.delete("/payment-terms/{term_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_payment_term(term_id: int, db: Session = Depends(get_db)):
+def delete_payment_term(
+    term_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_permission(current_user, "manage_settings")
     pt = db.query(PaymentTerm).filter(PaymentTerm.id == term_id).first()
     if not pt:
         raise HTTPException(status_code=404, detail="Payment term not found")

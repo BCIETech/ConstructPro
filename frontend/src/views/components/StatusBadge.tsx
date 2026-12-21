@@ -28,18 +28,33 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, style, classNa
     case 'Closed Won':
     case 'Completed':
     case 'Reserved':
+    case 'Delivered':
+    case 'Paid':
+    case 'On track':
       badgeClass = 'erp-badge-emerald';
       break;
     case 'Starting':
     case 'Incoming Project':
     case 'Incoming':
+    case 'Confirmed':
+    case 'Scheduled':
+    case 'Unpaid':
+    case 'Ready to Produce':
       badgeClass = 'erp-badge-blue';
       break;
     case 'In Progress':
     case 'Inprogress':
+    case 'Waiting Deposit':
+    case 'In Production':
+    case 'Out for Delivery':
+    case 'Partially Delivered':
+    case 'Partially Paid':
+    case 'Expired':
+    case 'Needs to close':
       badgeClass = 'erp-badge-amber';
       break;
     case 'Overdue':
+    case 'Behind':
       badgeClass = 'erp-badge-rose';
       break;
     case 'Quotation':
@@ -48,12 +63,17 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, style, classNa
       break;
     case 'Material Preparation':
     case 'Issued':
+    case 'Converted':
       badgeClass = 'erp-badge-purple';
       break;
     case 'Production':
     case 'Installation':
     case 'Ready for Delivery':
-      badgeClass = 'erp-badge-amber';
+      badgeClass = 'erp-badge-blue';
+      break;
+    case 'Closed':
+    case 'Not yet due':
+      badgeClass = 'erp-badge-draft';
       break;
     case 'Cancelled':
     case 'Canceled':

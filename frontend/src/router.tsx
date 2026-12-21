@@ -4,72 +4,54 @@ import {
   createRootRoute,
   Outlet,
   useRouterState,
-  Navigate
+  Navigate,
+  useNavigate,
 } from '@tanstack/react-router';
+import { useEffect } from 'react';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { Sidebar } from './views/components/Sidebar';
 import { Header } from './views/components/Header';
-import { DashboardView } from './views/pages/DashboardView';
-import { ProjectsView } from './views/pages/ProjectsView';
-import { ProjectWorkflowView } from './views/pages/ProjectWorkflowView';
-import { InventoryView } from './views/pages/InventoryView';
-import { PurchasingView } from './views/pages/PurchasingView';
-import { PurchaseOrderDetailView } from './views/pages/PurchaseOrderDetailView';
-import { SalesView } from './views/pages/SalesView';
-import { SaleDetailView } from './views/pages/SaleDetailView';
+import { Phase1DashboardView } from './views/pages/phase1/Phase1DashboardView';
+import { TargetQuotaView } from './views/pages/phase1/TargetQuotaView';
+import { Phase1CustomersView } from './views/pages/phase1/Phase1CustomersView';
+import { CustomerDetailView } from './views/pages/phase1/CustomerDetailView';
+import { Phase1QuotationsView } from './views/pages/phase1/Phase1QuotationsView';
+import { QuotationEditorView } from './views/pages/phase1/QuotationEditorView';
+import { QuotationDetailView } from './views/pages/phase1/QuotationDetailView';
+import { SalesOrdersView } from './views/pages/phase1/SalesOrdersView';
+import { SalesOrderDetailView } from './views/pages/phase1/SalesOrderDetailView';
+import { ProductionBoardView } from './views/pages/phase1/ProductionBoardView';
+import { DeliveryNotesView } from './views/pages/phase1/DeliveryNotesView';
+import { DeliveryNoteDetailView } from './views/pages/phase1/DeliveryNoteDetailView';
+import { InvoicesView } from './views/pages/phase1/InvoicesView';
+import { InvoiceDetailView } from './views/pages/phase1/InvoiceDetailView';
+import { PaymentsView } from './views/pages/phase1/PaymentsView';
 import { PaymentTermsView } from './views/pages/PaymentTermsView';
 import { CompanyProfileView } from './views/pages/CompanyProfileView';
-import { useState, useEffect } from 'react';
 
-// Root Layout Component
-function RootLayout() {
+function ShellLayout() {
   const routerState = useRouterState();
   const currentPath = routerState.location.pathname;
-  const [refreshTick, setRefreshTick] = useState(0);
+  const navigate = useNavigate();
+  const { roleMeta, canAccessPath, currentUser } = useAuth();
 
   useEffect(() => {
-    const titles: Record<string, string> = {
-      '/dashboard': 'Dashboard • ConstructPro',
-      '/projects': 'Projects Management • ConstructPro',
-      '/sale': 'Sales & Projects • ConstructPro',
-      '/sales': 'Sales & Projects • ConstructPro',
-      '/warehouse': 'Warehouse • ConstructPro',
-      '/inventory': 'Warehouse • ConstructPro',
-      '/materials': 'Warehouse • ConstructPro',
-      '/purchasing': 'Suppliers & Purchasing • ConstructPro',
-      '/settings': 'Settings • ConstructPro',
-      '/settings/payment-terms': 'Payment Terms • ConstructPro',
-      '/settings/company-profile': 'Company Profile • ConstructPro',
-    };
-    if (currentPath.startsWith('/projects/')) {
-      document.title = 'Project Workspace • ConstructPro';
-    } else if (currentPath.startsWith('/sale/')) {
-      document.title = 'Sales Project Details • ConstructPro';
-    } else if (currentPath.startsWith('/purchasing/')) {
-      document.title = 'Purchase Order Details • ConstructPro';
-    } else {
-      document.title = titles[currentPath] || 'ConstructPro - Project & Stock Management';
-    }
-  }, [currentPath]);
+    document.title = 'Depo Wattana – Phase 1 Sales App';
+  }, []);
 
-  const handleRefresh = () => {
-    setRefreshTick(prev => prev + 1);
-  };
+  useEffect(() => {
+    if (currentPath !== '/' && !canAccessPath(currentPath)) {
+      navigate({ to: roleMeta.home, replace: true });
+    }
+  }, [currentPath, canAccessPath, roleMeta.home, navigate]);
 
   return (
     <div className="erp-layout">
-      {/* ERPNet Navigation Sidebar with TanStack routing */}
       <Sidebar currentPath={currentPath} />
-
-      {/* Main Workspace Canvas */}
       <div className="erp-main">
-        <Header
-          currentPath={currentPath}
-          onRefresh={handleRefresh}
-        />
-
-        {/* Dynamic Routed View */}
+        <Header currentPath={currentPath} />
         <main
-          key={`${currentPath}-${refreshTick}`}
+          key={`${currentPath}-${currentUser?.username || 'owner'}`}
           style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}
         >
           <Outlet />
@@ -79,12 +61,18 @@ function RootLayout() {
   );
 }
 
-// 1. Root Route
+function RootLayout() {
+  return (
+    <AuthProvider>
+      <ShellLayout />
+    </AuthProvider>
+  );
+}
+
 const rootRoute = createRootRoute({
   component: RootLayout,
 });
 
-// 2. The 5 Core Application Routes
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
@@ -94,73 +82,97 @@ const indexRoute = createRoute({
 const dashboardRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/dashboard',
-  component: DashboardView,
+  component: Phase1DashboardView,
 });
 
-const projectsRoute = createRoute({
+const targetRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/projects',
-  component: ProjectsView,
+  path: '/target',
+  component: TargetQuotaView,
 });
 
-const projectWorkflowRoute = createRoute({
+const customersRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/projects/$projectId',
-  component: ProjectWorkflowView,
+  path: '/customers',
+  component: Phase1CustomersView,
 });
 
-const warehouseRoute = createRoute({
+const customerDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/warehouse',
-  component: InventoryView,
+  path: '/customers/$customerId',
+  component: CustomerDetailView,
 });
 
-const inventoryRoute = createRoute({
+const quotationsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/inventory',
-  component: () => <Navigate to="/warehouse" replace />,
+  path: '/quotations',
+  component: Phase1QuotationsView,
 });
 
-const materialsRedirectRoute = createRoute({
+const quotationNewRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/materials',
-  component: () => <Navigate to="/warehouse" replace />,
+  path: '/quotations/new',
+  component: QuotationEditorView,
 });
 
-const purchasingRoute = createRoute({
+const quotationDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/purchasing',
-  component: PurchasingView,
+  path: '/quotations/$quotationId',
+  component: QuotationDetailView,
 });
 
-const purchaseOrderDetailRoute = createRoute({
+const quotationEditRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/purchasing/$poId',
-  component: PurchaseOrderDetailView,
+  path: '/quotations/$quotationId/edit',
+  component: QuotationEditorView,
 });
 
-const reportsRoute = createRoute({
+const ordersRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/reports',
-  component: () => <Navigate to="/dashboard" replace />,
+  path: '/orders',
+  component: SalesOrdersView,
 });
 
-const saleRoute = createRoute({
+const orderDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/sale',
-  component: SalesView,
+  path: '/orders/$orderId',
+  component: SalesOrderDetailView,
 });
 
-const saleDetailRoute = createRoute({
+const productionRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/sale/$projectId',
-  component: SaleDetailView,
+  path: '/production',
+  component: ProductionBoardView,
 });
 
-const salesRedirectRoute = createRoute({
+const deliveriesRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/sales',
-  component: () => <Navigate to="/sale" replace />,
+  path: '/deliveries',
+  component: DeliveryNotesView,
+});
+
+const deliveryDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/deliveries/$dnId',
+  component: DeliveryNoteDetailView,
+});
+
+const invoicesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/invoices',
+  component: InvoicesView,
+});
+
+const invoiceDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/invoices/$invoiceId',
+  component: InvoiceDetailView,
+});
+
+const paymentsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/payments',
+  component: PaymentsView,
 });
 
 const paymentTermsRoute = createRoute({
@@ -181,35 +193,30 @@ const settingsRoute = createRoute({
   component: () => <Navigate to="/settings/payment-terms" replace />,
 });
 
-// Route Tree
 const routeTree = rootRoute.addChildren([
   indexRoute,
   dashboardRoute,
-  projectsRoute,
-  projectWorkflowRoute,
-  saleRoute,
-  saleDetailRoute,
-  salesRedirectRoute,
-  warehouseRoute,
-  inventoryRoute,
-  materialsRedirectRoute,
-  purchasingRoute,
-  purchaseOrderDetailRoute,
-  reportsRoute,
+  targetRoute,
+  customersRoute,
+  customerDetailRoute,
+  quotationsRoute,
+  quotationNewRoute,
+  quotationDetailRoute,
+  quotationEditRoute,
+  ordersRoute,
+  orderDetailRoute,
+  productionRoute,
+  deliveriesRoute,
+  deliveryDetailRoute,
+  invoicesRoute,
+  invoiceDetailRoute,
+  paymentsRoute,
   settingsRoute,
   paymentTermsRoute,
   companyProfileRoute,
 ]);
 
-// TanStack Router Instance
 export const router = createRouter({
   routeTree,
   defaultPreload: 'intent',
 });
-
-// Register router instance for type safety
-declare module '@tanstack/react-router' {
-  interface Register {
-    router: typeof router;
-  }
-}

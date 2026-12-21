@@ -1,0 +1,446 @@
+"""Phase 1 Quotations API: line-item pricing, versioning, approval, rejection, conversion to SO."""
+
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.models.entities import (
+    AppUser,
+    CatalogItem,
+    Customer,
+    PaymentTerm,
+    Quotation,
+    QuotationLine,
+    SalesOrder,
+    SalesOrderLine,
+)
+from app.schemas.sales_phase1 import (
+    DocumentLineOut,
+    MilestoneScheduleItem,
+    QuotationConvertIn,
+    QuotationPhase1Create,
+    QuotationPhase1Out,
+    QuotationPhase1Update,
+    QuotationRejectIn,
+)
+from app.services.sales_workflow_service import (
+    DEFAULT_QUOTE_NOTES,
+    add_days_ymd,
+    bill_for_trigger,
+    can_access_salesperson,
+    compute_customer_stats,
+    compute_doc_totals,
+    diff_days,
+    generate_doc_number,
+    get_current_user,
+    is_sales_role,
+    line_amount,
+    line_billable_qty,
+    line_size_text,
+    log_activity,
+    parse_term_milestones,
+    quotation_effective_status,
+    r2,
+    require_permission,
+    today_str,
+)
+
+router = APIRouter()
+
+
+def serialize_quotation(db: Session, q: Quotation) -> QuotationPhase1Out:
+    c = q.customer
+    c_stats = compute_customer_stats(c) if c else {"rating": "New", "overdue": 0.0}
+    term = db.query(PaymentTerm).filter(PaymentTerm.id == q.payment_term_id).first() if q.payment_term_id else None
+    tots = compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled)
+
+    lines_out = [
+        DocumentLineOut(
+            id=l.id,
+            catalog_item_code=l.catalog_item_code,
+            item_name_kh=l.item_name_kh,
+            item_name_en=l.item_name_en,
+            uom=l.uom,
+            width_mm=float(l.width_mm or 0.0),
+            height_mm=float(l.height_mm or 0.0),
+            size_text=line_size_text(l.uom, l.width_mm, l.height_mm),
+            quantity=int(l.quantity or 1),
+            billable_qty=line_billable_qty(l.uom, l.width_mm, l.height_mm, l.quantity),
+            unit_price=float(l.unit_price or 0.0),
+            line_amount=line_amount(l.uom, l.width_mm, l.height_mm, l.quantity, l.unit_price),
+            note=l.note or "",
+        )
+        for l in q.lines
+    ]
+
+    milestones = parse_term_milestones(term)
+    schedule = [
+        MilestoneScheduleItem(
+            milestone_index=idx,
+            label=m["label"],
+            trigger=m["trigger"],
+            trigger_label=m["trigger_label"],
+            percent=m["percent"],
+            days=m["days"],
+            due=m["due"],
+            planned_amount=r2(tots["grand_total"] * (m["percent"] / 100.0)),
+        )
+        for idx, m in enumerate(milestones)
+    ]
+
+    so_num = None
+    if q.sales_order_id:
+        so = db.query(SalesOrder).filter(SalesOrder.id == q.sales_order_id).first()
+        so_num = so.order_number if so else None
+
+    return QuotationPhase1Out(
+        id=q.id,
+        quotation_number=q.quotation_number,
+        version=q.version or 1,
+        customer_id=q.customer_id,
+        customer_name=c.name if c else "–",
+        customer_company=c.company if c else None,
+        customer_phone=c.phone if c else None,
+        customer_address=c.address if c else None,
+        customer_rating=c_stats["rating"],
+        customer_overdue=c_stats["overdue"],
+        salesperson=q.salesperson,
+        payment_term_id=q.payment_term_id,
+        payment_term_name=term.name_en if term else None,
+        payment_term_kh=term.name_kh if term else None,
+        quote_date=q.quote_date or q.created_at.date().isoformat(),
+        valid_until_date=q.valid_until_date or add_days_ymd(q.quote_date or today_str(), 15),
+        site_address=q.site_address or (c.address if c else ""),
+        status=quotation_effective_status(q),
+        discount_percent=float(q.discount_percent or 0.0),
+        vat_enabled=bool(q.vat_enabled),
+        subtotal=tots["subtotal"],
+        discount_amount=tots["discount_amount"],
+        net_total=tots["net_total"],
+        vat_amount=tots["vat_amount"],
+        grand_total=tots["grand_total"],
+        notes=q.notes or DEFAULT_QUOTE_NOTES,
+        rejection_reason=q.rejection_reason,
+        sales_order_id=q.sales_order_id,
+        sales_order_number=so_num,
+        lines=lines_out,
+        schedule=schedule,
+    )
+
+
+def _build_quote_lines(db: Session, line_inputs) -> List[QuotationLine]:
+    catalog_map = {ci.code: ci for ci in db.query(CatalogItem).all()}
+    lines: List[QuotationLine] = []
+    for idx, li in enumerate(line_inputs):
+        ci = catalog_map.get(li.catalog_item_code)
+        if not ci:
+            raise HTTPException(status_code=400, detail=f"Catalog item {li.catalog_item_code} not found")
+        lines.append(
+            QuotationLine(
+                catalog_item_code=ci.code,
+                item_name_kh=ci.name_kh,
+                item_name_en=ci.name_en,
+                uom=ci.uom,
+                width_mm=float(li.width_mm or 0.0),
+                height_mm=float(li.height_mm or 0.0),
+                quantity=int(li.quantity),
+                unit_price=float(li.unit_price),
+                note=li.note or "",
+                sort_order=idx,
+            )
+        )
+    return lines
+
+
+@router.get("/", response_model=List[QuotationPhase1Out])
+def list_quotations(
+    status_filter: Optional[str] = None,
+    search: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_permission(current_user, "view_prices")
+    query = db.query(Quotation)
+    if is_sales_role(current_user):
+        query = query.filter(Quotation.salesperson == current_user.username)
+    quotes = query.order_by(Quotation.id.desc()).all()
+
+    q_low = (search or "").strip().lower()
+    out = []
+    for q in quotes:
+        item = serialize_quotation(db, q)
+        if status_filter and item.status != status_filter:
+            continue
+        if q_low:
+            haystack = f"{item.quotation_number} {item.customer_name} {item.customer_company or ''} {item.salesperson or ''}".lower()
+            if q_low not in haystack:
+                continue
+        out.append(item)
+    return out
+
+
+@router.post("/", response_model=QuotationPhase1Out, status_code=status.HTTP_201_CREATED)
+def create_quotation(
+    payload: QuotationPhase1Create,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_permission(current_user, "manage_quotes")
+    customer = db.query(Customer).filter(Customer.id == payload.customer_id).first()
+    if not customer:
+        raise HTTPException(status_code=404, detail="Customer not found")
+
+    q_date = payload.quote_date or today_str()
+    v_date = payload.valid_until_date or add_days_ymd(q_date, 15)
+    if diff_days(v_date, q_date) < 0:
+        raise HTTPException(status_code=400, detail="Valid-until date must be on or after quotation date")
+
+    lines = _build_quote_lines(db, payload.lines)
+    tots = compute_doc_totals(lines, payload.discount_percent, payload.vat_enabled)
+    if tots["grand_total"] <= 0:
+        raise HTTPException(status_code=400, detail="Add at least one line item with a price")
+
+    sp = current_user.username if is_sales_role(current_user) else (payload.salesperson or customer.salesperson or current_user.username)
+    term_id = payload.payment_term_id or customer.default_payment_term_id
+    if not term_id:
+        default_term = db.query(PaymentTerm).filter(PaymentTerm.is_default == True).first() or db.query(PaymentTerm).first()
+        term_id = default_term.id if default_term else None
+
+    q_num = generate_doc_number(db, "QT", Quotation, "quotation_number", q_date)
+    q = Quotation(
+        quotation_number=q_num,
+        version=1,
+        customer_id=customer.id,
+        salesperson=sp,
+        payment_term_id=term_id,
+        quote_date=q_date,
+        valid_until_date=v_date,
+        site_address=payload.site_address or customer.address or "",
+        status="Sent" if payload.status == "Sent" else "Draft",
+        discount_percent=payload.discount_percent,
+        discount_amount=tots["discount_amount"],
+        vat_enabled=payload.vat_enabled,
+        tax_percent=10.0 if payload.vat_enabled else 0.0,
+        subtotal=tots["subtotal"],
+        total_amount=tots["grand_total"],
+        notes=payload.notes if payload.notes is not None else DEFAULT_QUOTE_NOTES,
+        lines=lines,
+    )
+    db.add(q)
+    db.flush()
+    log_activity(db, q_date, f"Quotation {q.quotation_number} created for {customer.company or customer.name}", f"/quotations/{q.id}")
+    if q.status == "Sent":
+        log_activity(db, q_date, f"Quotation {q.quotation_number} sent to customer", f"/quotations/{q.id}")
+    db.commit()
+    db.refresh(q)
+    return serialize_quotation(db, q)
+
+
+@router.get("/{quotation_id}", response_model=QuotationPhase1Out)
+def get_quotation(
+    quotation_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_permission(current_user, "view_prices")
+    q = db.query(Quotation).filter(Quotation.id == quotation_id).first()
+    if not q:
+        raise HTTPException(status_code=404, detail="Quotation not found")
+    if not can_access_salesperson(current_user, q.salesperson):
+        raise HTTPException(status_code=403, detail="You can only view your own quotations")
+    return serialize_quotation(db, q)
+
+
+@router.put("/{quotation_id}", response_model=QuotationPhase1Out)
+def update_quotation(
+    quotation_id: int,
+    payload: QuotationPhase1Update,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_permission(current_user, "manage_quotes")
+    q = db.query(Quotation).filter(Quotation.id == quotation_id).first()
+    if not q:
+        raise HTTPException(status_code=404, detail="Quotation not found")
+    if not can_access_salesperson(current_user, q.salesperson):
+        raise HTTPException(status_code=403, detail="You can only edit your own quotations")
+
+    data = payload.model_dump(exclude_unset=True)
+    new_lines_in = data.pop("lines", None)
+    for k, v in data.items():
+        if k == "salesperson" and is_sales_role(current_user):
+            continue
+        setattr(q, k, v)
+
+    if new_lines_in is not None:
+        q.lines.clear()
+        db.flush()
+        q.lines.extend(_build_quote_lines(db, payload.lines))
+
+    if q.quote_date and q.valid_until_date and diff_days(q.valid_until_date, q.quote_date) < 0:
+        raise HTTPException(status_code=400, detail="Valid-until date must be on or after quotation date")
+
+    tots = compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled)
+    q.subtotal = tots["subtotal"]
+    q.discount_amount = tots["discount_amount"]
+    q.tax_percent = 10.0 if q.vat_enabled else 0.0
+    q.total_amount = tots["grand_total"]
+
+    log_activity(db, today_str(), f"Quotation {q.quotation_number} updated", f"/quotations/{q.id}")
+    db.commit()
+    db.refresh(q)
+    return serialize_quotation(db, q)
+
+
+@router.post("/{quotation_id}/send", response_model=QuotationPhase1Out)
+def send_quotation(
+    quotation_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_permission(current_user, "manage_quotes")
+    q = db.query(Quotation).filter(Quotation.id == quotation_id).first()
+    if not q:
+        raise HTTPException(status_code=404, detail="Quotation not found")
+    if not can_access_salesperson(current_user, q.salesperson):
+        raise HTTPException(status_code=403, detail="Not allowed")
+    q.status = "Sent"
+    if q.valid_until_date and diff_days(today_str(), q.valid_until_date) > 0:
+        q.valid_until_date = add_days_ymd(today_str(), 15)
+    log_activity(db, today_str(), f"Quotation {q.quotation_number} marked as Sent", f"/quotations/{q.id}")
+    db.commit()
+    db.refresh(q)
+    return serialize_quotation(db, q)
+
+
+@router.post("/{quotation_id}/approve", response_model=QuotationPhase1Out)
+def approve_quotation(
+    quotation_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_permission(current_user, "manage_quotes")
+    q = db.query(Quotation).filter(Quotation.id == quotation_id).first()
+    if not q:
+        raise HTTPException(status_code=404, detail="Quotation not found")
+    if not can_access_salesperson(current_user, q.salesperson):
+        raise HTTPException(status_code=403, detail="Not allowed")
+    q.status = "Approved"
+    log_activity(db, today_str(), f"Quotation {q.quotation_number} approved by customer", f"/quotations/{q.id}")
+    db.commit()
+    db.refresh(q)
+    return serialize_quotation(db, q)
+
+
+@router.post("/{quotation_id}/reject", response_model=QuotationPhase1Out)
+def reject_quotation(
+    quotation_id: int,
+    payload: QuotationRejectIn,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_permission(current_user, "manage_quotes")
+    q = db.query(Quotation).filter(Quotation.id == quotation_id).first()
+    if not q:
+        raise HTTPException(status_code=404, detail="Quotation not found")
+    if not can_access_salesperson(current_user, q.salesperson):
+        raise HTTPException(status_code=403, detail="Not allowed")
+    q.status = "Rejected"
+    q.rejection_reason = payload.reason.strip()
+    log_activity(db, today_str(), f"Quotation {q.quotation_number} rejected ({q.rejection_reason})", f"/quotations/{q.id}")
+    db.commit()
+    db.refresh(q)
+    return serialize_quotation(db, q)
+
+
+@router.post("/{quotation_id}/revise", response_model=QuotationPhase1Out)
+def revise_quotation(
+    quotation_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_permission(current_user, "manage_quotes")
+    q = db.query(Quotation).filter(Quotation.id == quotation_id).first()
+    if not q:
+        raise HTTPException(status_code=404, detail="Quotation not found")
+    if not can_access_salesperson(current_user, q.salesperson):
+        raise HTTPException(status_code=403, detail="Not allowed")
+    q.version = (q.version or 1) + 1
+    q.status = "Draft"
+    q.quote_date = today_str()
+    q.valid_until_date = add_days_ymd(today_str(), 15)
+    log_activity(db, today_str(), f"Quotation {q.quotation_number} revised to v{q.version}", f"/quotations/{q.id}")
+    db.commit()
+    db.refresh(q)
+    return serialize_quotation(db, q)
+
+
+@router.post("/{quotation_id}/convert")
+def convert_quotation_to_so(
+    quotation_id: int,
+    payload: QuotationConvertIn,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_permission(current_user, "manage_quotes")
+    q = db.query(Quotation).filter(Quotation.id == quotation_id).first()
+    if not q:
+        raise HTTPException(status_code=404, detail="Quotation not found")
+    if not can_access_salesperson(current_user, q.salesperson):
+        raise HTTPException(status_code=403, detail="Not allowed")
+    if q.status == "Converted" and q.sales_order_id:
+        raise HTTPException(status_code=400, detail="Quotation is already converted to a Sales Order")
+    if q.status != "Approved":
+        raise HTTPException(status_code=400, detail="Only approved quotations can be converted")
+
+    today = today_str()
+    term_id = payload.override_payment_term_id or q.payment_term_id
+    if payload.override_payment_term_id:
+        q.payment_term_id = payload.override_payment_term_id
+
+    so_num = generate_doc_number(db, "SO", SalesOrder, "order_number", today)
+    so = SalesOrder(
+        order_number=so_num,
+        quotation_id=q.id,
+        customer_id=q.customer_id,
+        order_date=today,
+        requested_delivery_date=payload.requested_delivery_date or add_days_ymd(today, 14),
+        salesperson=q.salesperson,
+        payment_term_id=term_id,
+        site_address=q.site_address,
+        discount_percent=q.discount_percent,
+        vat_enabled=q.vat_enabled,
+        stage="Confirmed",
+        notes=q.notes,
+        lines=[
+            SalesOrderLine(
+                catalog_item_code=l.catalog_item_code,
+                item_name_kh=l.item_name_kh,
+                item_name_en=l.item_name_en,
+                uom=l.uom,
+                width_mm=l.width_mm,
+                height_mm=l.height_mm,
+                quantity=l.quantity,
+                delivered_qty=0,
+                unit_price=l.unit_price,
+                note=l.note,
+                sort_order=l.sort_order,
+            )
+            for l in q.lines
+        ],
+    )
+    db.add(so)
+    db.flush()
+
+    q.status = "Converted"
+    q.sales_order_id = so.id
+    log_activity(db, today, f"{q.quotation_number} converted to Sales Order {so.order_number}", f"/orders/{so.id}")
+
+    deposit_invoices = bill_for_trigger(db, so, "order", today)
+    db.commit()
+    return {
+        "sales_order_id": so.id,
+        "order_number": so.order_number,
+        "deposit_invoices": [{"id": i.id, "invoice_number": i.invoice_number, "amount": i.amount} for i in deposit_invoices],
+    }

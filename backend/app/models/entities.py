@@ -32,7 +32,9 @@ class QuotationStatus(str, enum.Enum):
     DRAFT = "Draft"
     SENT = "Sent"
     APPROVED = "Approved"
+    CONVERTED = "Converted"
     REJECTED = "Rejected"
+    EXPIRED = "Expired"
 
 class MaterialCategory(str, enum.Enum):
     PROFILE = "Profile"
@@ -60,6 +62,12 @@ class Customer(Base):
     email = Column(String(100), nullable=True)
     company = Column(String(255), nullable=True)
     address = Column(Text, nullable=True)
+    province = Column(String(100), default="Phnom Penh", nullable=True)
+    customer_type = Column(String(50), default="Retail", nullable=True)  # Retail, Business, Contractor
+    lead_source = Column(String(50), default="Facebook", nullable=True)
+    default_payment_term_id = Column(Integer, ForeignKey("payment_terms.id"), nullable=True)
+    credit_limit = Column(Float, default=0.0)
+    salesperson = Column(String(100), nullable=True, index=True)
     contact_person = Column(String(100), nullable=True)
     preferred_contact_method = Column(String(50), default="Phone")
     notes = Column(Text, nullable=True)
@@ -67,6 +75,9 @@ class Customer(Base):
 
     projects = relationship("Project", back_populates="customer", cascade="all, delete-orphan")
     quotations = relationship("Quotation", back_populates="customer")
+    sales_orders = relationship("SalesOrder", back_populates="customer")
+    invoices = relationship("Invoice", back_populates="customer")
+    payments = relationship("Payment", back_populates="customer")
 
 class ProductCategory(Base):
     __tablename__ = "product_categories"
@@ -268,24 +279,35 @@ class Quotation(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     quotation_number = Column(String(50), unique=True, index=True, nullable=False)
+    version = Column(Integer, default=1)
     project_id = Column(Integer, ForeignKey("projects.id"), nullable=True)
     customer_id = Column(Integer, ForeignKey("customers.id"), nullable=False)
+    salesperson = Column(String(100), nullable=True, index=True)
+    payment_term_id = Column(Integer, ForeignKey("payment_terms.id"), nullable=True)
+    quote_date = Column(String(20), nullable=True)
+    valid_until_date = Column(String(20), nullable=True)
+    site_address = Column(Text, nullable=True)
     status = Column(String(50), default=QuotationStatus.DRAFT.value)
     material_cost = Column(Float, default=0.0)
     labor_cost = Column(Float, default=0.0)
     transport_cost = Column(Float, default=0.0)
     installation_cost = Column(Float, default=0.0)
     subtotal = Column(Float, default=0.0)
+    discount_percent = Column(Float, default=0.0)
     discount_amount = Column(Float, default=0.0)
+    vat_enabled = Column(Boolean, default=False)
     tax_percent = Column(Float, default=0.0)
     total_amount = Column(Float, default=0.0)
     expected_profit = Column(Float, default=0.0)
     valid_until = Column(DateTime, nullable=True)
     notes = Column(Text, nullable=True)
+    rejection_reason = Column(String(255), nullable=True)
+    sales_order_id = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     customer = relationship("Customer", back_populates="quotations")
     project = relationship("Project", back_populates="quotations")
+    lines = relationship("QuotationLine", back_populates="quotation", cascade="all, delete-orphan", order_by="QuotationLine.sort_order")
 
 class StockMovement(Base):
     __tablename__ = "stock_movements"
@@ -380,5 +402,183 @@ class PaymentTerm(Base):
     customer_count = Column(Integer, default=0)
     milestones = Column(Text, nullable=False)  # JSON-encoded array of {milestone, trigger, percent, due}
     is_default = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+# --- Phase 1 Sales App Entities ---
+
+class AppUser(Base):
+    __tablename__ = "app_users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    username = Column(String(100), unique=True, index=True, nullable=False)
+    full_name = Column(String(150), nullable=False)
+    role = Column(String(50), nullable=False)  # Owner, Sales Manager, Sales, Accountant, Production
+    monthly_quota = Column(Float, default=0.0)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class CatalogItem(Base):
+    __tablename__ = "catalog_items"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(50), unique=True, index=True, nullable=False)
+    name_kh = Column(String(255), nullable=False)
+    name_en = Column(String(255), nullable=False)
+    uom = Column(String(20), nullable=False, default="m²")  # m², m, set, lot
+    unit_price = Column(Float, default=0.0)
+    category = Column(String(100), default="Window")
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class QuotationLine(Base):
+    __tablename__ = "quotation_lines"
+
+    id = Column(Integer, primary_key=True, index=True)
+    quotation_id = Column(Integer, ForeignKey("quotations.id", ondelete="CASCADE"), nullable=False, index=True)
+    catalog_item_code = Column(String(50), nullable=False)
+    item_name_kh = Column(String(255), nullable=False)
+    item_name_en = Column(String(255), nullable=False)
+    uom = Column(String(20), nullable=False, default="m²")
+    width_mm = Column(Float, default=0.0)
+    height_mm = Column(Float, default=0.0)
+    quantity = Column(Integer, default=1)
+    unit_price = Column(Float, default=0.0)
+    note = Column(String(255), nullable=True)
+    sort_order = Column(Integer, default=0)
+
+    quotation = relationship("Quotation", back_populates="lines")
+
+
+class SalesOrder(Base):
+    __tablename__ = "sales_orders"
+
+    id = Column(Integer, primary_key=True, index=True)
+    order_number = Column(String(50), unique=True, index=True, nullable=False)
+    quotation_id = Column(Integer, ForeignKey("quotations.id"), nullable=True)
+    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=False, index=True)
+    order_date = Column(String(20), nullable=False)
+    requested_delivery_date = Column(String(20), nullable=True)
+    salesperson = Column(String(100), nullable=True, index=True)
+    payment_term_id = Column(Integer, ForeignKey("payment_terms.id"), nullable=True)
+    site_address = Column(Text, nullable=True)
+    discount_percent = Column(Float, default=0.0)
+    vat_enabled = Column(Boolean, default=False)
+    stage = Column(String(50), default="Confirmed")  # Confirmed, In Production, Ready for Delivery, Cancelled
+    prod_start_date = Column(String(20), nullable=True)
+    ready_date = Column(String(20), nullable=True)
+    ready_on_date = Column(String(20), nullable=True)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    customer = relationship("Customer", back_populates="sales_orders")
+    quotation = relationship("Quotation", foreign_keys=[quotation_id])
+    lines = relationship("SalesOrderLine", back_populates="sales_order", cascade="all, delete-orphan", order_by="SalesOrderLine.sort_order")
+    delivery_notes = relationship("DeliveryNote", back_populates="sales_order", cascade="all, delete-orphan")
+    invoices = relationship("Invoice", back_populates="sales_order", cascade="all, delete-orphan")
+
+
+class SalesOrderLine(Base):
+    __tablename__ = "sales_order_lines"
+
+    id = Column(Integer, primary_key=True, index=True)
+    sales_order_id = Column(Integer, ForeignKey("sales_orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    catalog_item_code = Column(String(50), nullable=False)
+    item_name_kh = Column(String(255), nullable=False)
+    item_name_en = Column(String(255), nullable=False)
+    uom = Column(String(20), nullable=False, default="m²")
+    width_mm = Column(Float, default=0.0)
+    height_mm = Column(Float, default=0.0)
+    quantity = Column(Integer, default=1)
+    delivered_qty = Column(Integer, default=0)
+    unit_price = Column(Float, default=0.0)
+    note = Column(String(255), nullable=True)
+    sort_order = Column(Integer, default=0)
+
+    sales_order = relationship("SalesOrder", back_populates="lines")
+
+
+class DeliveryNote(Base):
+    __tablename__ = "delivery_notes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    dn_number = Column(String(50), unique=True, index=True, nullable=False)
+    sales_order_id = Column(Integer, ForeignKey("sales_orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=False, index=True)
+    planned_date = Column(String(20), nullable=False)
+    delivered_date = Column(String(20), nullable=True)
+    driver = Column(String(100), nullable=True)
+    vehicle = Column(String(100), nullable=True)
+    delivery_address = Column(Text, nullable=True)
+    received_by = Column(String(150), nullable=True)
+    status = Column(String(50), default="Scheduled")  # Scheduled, Out for Delivery, Delivered
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    sales_order = relationship("SalesOrder", back_populates="delivery_notes")
+    customer = relationship("Customer")
+    lines = relationship("DeliveryNoteLine", back_populates="delivery_note", cascade="all, delete-orphan")
+
+
+class DeliveryNoteLine(Base):
+    __tablename__ = "delivery_note_lines"
+
+    id = Column(Integer, primary_key=True, index=True)
+    delivery_note_id = Column(Integer, ForeignKey("delivery_notes.id", ondelete="CASCADE"), nullable=False, index=True)
+    sales_order_line_id = Column(Integer, ForeignKey("sales_order_lines.id", ondelete="CASCADE"), nullable=False)
+    quantity = Column(Integer, default=1)
+
+    delivery_note = relationship("DeliveryNote", back_populates="lines")
+    sales_order_line = relationship("SalesOrderLine")
+
+
+class Invoice(Base):
+    __tablename__ = "invoices"
+
+    id = Column(Integer, primary_key=True, index=True)
+    invoice_number = Column(String(50), unique=True, index=True, nullable=False)
+    sales_order_id = Column(Integer, ForeignKey("sales_orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=False, index=True)
+    delivery_note_id = Column(Integer, ForeignKey("delivery_notes.id"), nullable=True)
+    milestone_index = Column(Integer, default=0)
+    milestone_label = Column(String(255), nullable=False)
+    milestone_trigger = Column(String(50), default="order")  # order, production, delivery
+    issue_date = Column(String(20), nullable=False)
+    due_date = Column(String(20), nullable=False)
+    amount = Column(Float, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    sales_order = relationship("SalesOrder", back_populates="invoices")
+    customer = relationship("Customer", back_populates="invoices")
+    delivery_note = relationship("DeliveryNote")
+    payments = relationship("Payment", back_populates="invoice", cascade="all, delete-orphan")
+
+
+class Payment(Base):
+    __tablename__ = "payments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    receipt_number = Column(String(50), unique=True, index=True, nullable=False)
+    invoice_id = Column(Integer, ForeignKey("invoices.id", ondelete="CASCADE"), nullable=False, index=True)
+    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=False, index=True)
+    payment_date = Column(String(20), nullable=False)
+    amount = Column(Float, nullable=False)
+    method = Column(String(50), default="ABA Bank")
+    reference = Column(String(150), nullable=True)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    invoice = relationship("Invoice", back_populates="payments")
+    customer = relationship("Customer", back_populates="payments")
+
+
+class ActivityLog(Base):
+    __tablename__ = "activity_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    activity_date = Column(String(20), nullable=False)
+    message = Column(Text, nullable=False)
+    target_route = Column(String(150), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 

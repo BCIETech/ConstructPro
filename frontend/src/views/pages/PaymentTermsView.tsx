@@ -13,10 +13,8 @@ import type { PaymentTerm, PaymentTermFormData, PaymentTermMilestone } from '../
 
 const TRIGGER_OPTIONS = [
   'Order confirmed',
+  'Production started',
   'Delivery',
-  'Installation done',
-  'Invoice issued',
-  'Project completion',
 ];
 
 const DUE_OPTIONS = [
@@ -30,8 +28,9 @@ const DUE_OPTIONS = [
 ];
 
 const DEFAULT_MILESTONES: PaymentTermMilestone[] = [
-  { milestone: 'Deposit 50%', trigger: 'Order confirmed', percent: 50, due: 'Same day' },
-  { milestone: 'Balance on delivery', trigger: 'Delivery', percent: 50, due: 'Same day' },
+  { milestone: 'Deposit 30% – before production', trigger: 'Order confirmed', percent: 30, due: '+3 days' },
+  { milestone: '50% – production started', trigger: 'Production started', percent: 50, due: '+7 days' },
+  { milestone: 'Final 20% – on delivery', trigger: 'Delivery', percent: 20, due: '+3 days' },
 ];
 
 export const PaymentTermsView: React.FC = () => {
