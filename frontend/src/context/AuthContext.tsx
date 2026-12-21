@@ -61,6 +61,7 @@ const PERM_MAP: Record<string, UserRole[]> = {
   cancel_order: ['Owner', 'Sales'],
   amend_order: ['Owner', 'Sales'],
   manage_followups: ['Owner', 'Sales'],
+  manage_invoices: ['Owner', 'Sales'],
   send_reminder: ['Owner', 'Sales'],
   export_invoices: ['Owner'],
   manage_settings: ['Owner'],

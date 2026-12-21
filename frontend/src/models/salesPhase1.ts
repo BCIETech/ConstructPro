@@ -110,7 +110,7 @@ export interface MilestoneScheduleItem {
   due: string;
   planned_amount: number;
   invoiced_amount: number;
-  invoices: Array<{ id: number; invoice_number: string; status: string }>;
+  invoices: Array<{ id: number; invoice_number: string; status: string; amount: number; paid: number; balance: number; due_date: string }>;
   status: string;
 }
 
@@ -135,6 +135,7 @@ export interface SalesQuotation {
   status: string;
   discount_percent: number;
   vat_enabled: boolean;
+  vat_percent?: number;
   subtotal: number;
   discount_amount: number;
   net_total: number;
@@ -167,6 +168,7 @@ export interface SalesOrder {
   site_address?: string | null;
   discount_percent?: number | null;
   vat_enabled: boolean;
+  vat_percent?: number;
   stage: string;
   status: string;
   customer_po_number?: string | null;
@@ -364,3 +366,6 @@ export function addDaysYmd(base: string, days: number): string {
   dt.setDate(dt.getDate() + days);
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
+
+/** Quotation outcome wording: the stored values stay Approved / Converted / Rejected; Won covers Approved and Converted. */
+export const quoteStatusLabel = (s: string) => (s === 'Approved' || s === 'Converted' ? 'Won' : s === 'Rejected' ? 'Lost' : s);

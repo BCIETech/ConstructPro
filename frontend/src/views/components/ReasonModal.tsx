@@ -8,12 +8,13 @@ interface Props {
   hint?: string;
   confirmText: string;
   danger?: boolean;
+  submitVariant?: 'default' | 'success' | 'destructive';
   onClose: () => void;
   onSubmit: (reason: string) => Promise<void>;
 }
 
 /** "Why?" dialog for cancel / void / reverse / confirm-deposit actions, built on FormDialog. */
-export const ReasonModal: React.FC<Props> = ({ isOpen, title, hint, confirmText, onClose, onSubmit }) => {
+export const ReasonModal: React.FC<Props> = ({ isOpen, title, hint, confirmText, danger, submitVariant, onClose, onSubmit }) => {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -31,7 +32,7 @@ export const ReasonModal: React.FC<Props> = ({ isOpen, title, hint, confirmText,
   };
 
   return (
-    <FormDialog isOpen={isOpen} onClose={onClose} title={title} columns={1} onSubmit={submit} submitText={confirmText} saving={busy} error={err}>
+    <FormDialog isOpen={isOpen} onClose={onClose} title={title} columns={1} onSubmit={submit} submitText={confirmText} submitVariant={submitVariant ?? (danger ? 'destructive' : undefined)} saving={busy} error={err}>
       {hint && <div className="col-span-full text-[13px] text-muted-foreground">{hint}</div>}
       <FormField label="Reason / note" full>
         <Textarea autoFocus value={reason} onChange={e => setReason(e.target.value)} />

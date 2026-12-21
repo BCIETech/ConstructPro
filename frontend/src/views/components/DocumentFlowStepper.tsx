@@ -75,7 +75,7 @@ export const DocumentFlowStepper: React.FC<DocumentFlowStepperProps> = ({ steps 
                   {step.subtitle}
                 </Link>
               ) : (
-                <span>{step.subtitle || '—'}</span>
+                <span>{step.subtitle || 'N/A'}</span>
               )}
             </div>
           </div>

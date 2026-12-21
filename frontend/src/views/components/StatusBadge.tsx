@@ -54,6 +54,15 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, style, classNa
     case 'Needs to close':
       badgeClass = 'erp-badge-amber';
       break;
+    case 'Won':
+      badgeClass = 'erp-badge-emerald';
+      break;
+    case 'Lost':
+      badgeClass = 'erp-badge-rose';
+      break;
+    case 'Pending Approval':
+      badgeClass = 'erp-badge-amber';
+      break;
     case 'Overdue':
     case 'Behind':
       badgeClass = 'erp-badge-rose';
