@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Printer, Check, Truck } from 'lucide-react';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
-import { StatusBadge } from '../../components/StatusBadge';
 import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { Modal } from '../../components/Modal';
 import { fmtDate, todayYmd } from '../../../models/salesPhase1';
@@ -90,25 +89,7 @@ export const DeliveryNoteDetailView: React.FC = () => {
 
   return (
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
-      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <h1 style={{ fontSize: '21px', fontWeight: 700 }}>Delivery Note {dn.dn_number}</h1>
-            <StatusBadge status={dn.status} />
-          </div>
-          <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-            For{' '}
-            {role === 'Project Manager' ? (
-              <span>{dn.sales_order_number}</span>
-            ) : (
-              <Link to={`/orders/${dn.sales_order_id}`} style={{ color: 'var(--erp-primary)', fontWeight: 600 }}>
-                {dn.sales_order_number}
-              </Link>
-            )}{' '}
-            · {dn.customer_company || dn.customer_name}
-          </p>
-        </div>
-
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button type="button" className="erp-btn" onClick={() => navigate({ to: '/deliveries' })}>
             <ArrowLeft size={14} /> Delivery Notes
@@ -118,14 +99,13 @@ export const DeliveryNoteDetailView: React.FC = () => {
           </button>
           {can('manage_deliveries') && dn.status === 'Scheduled' && (
             <button type="button" className="erp-btn" disabled={busy} onClick={handleMarkOut}>
-              <Truck size={14} /> Mark Out for Delivery
+              <Truck size={14} /> Mark In Transit
             </button>
           )}
           {can('manage_deliveries') && dn.status !== 'Delivered' && (
             <button
               type="button"
-              className="erp-btn"
-              style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', color: '#ffffff' }}
+              className="erp-btn erp-btn-primary"
               disabled={busy}
               onClick={() => setConfirmOpen(true)}
             >
@@ -135,7 +115,7 @@ export const DeliveryNoteDetailView: React.FC = () => {
         </div>
       </div>
 
-      {error && <div style={{ marginBottom: '12px', color: 'var(--erp-text-error)', fontWeight: 600 }}>{error}</div>}
+      {error && <div style={{ marginBottom: '12px', color: 'var(--erp-text-error)', fontWeight: 400 }}>{error}</div>}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1fr)', gap: '16px' }}>
         <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden' }}>
@@ -154,14 +134,14 @@ export const DeliveryNoteDetailView: React.FC = () => {
                 <tr key={l.id}>
                   <td>{idx + 1}</td>
                   <td>
-                    <div style={{ fontWeight: 700 }}>{l.item_name_kh}</div>
+                    <div style={{ fontWeight: 500 }}>{l.item_name_kh}</div>
                     <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)' }}>
                       {l.item_name_en}
                       {l.note ? ` · ${l.note}` : ''}
                     </div>
                   </td>
                   <td style={{ fontSize: '13px' }}>{l.size_text || '–'}</td>
-                  <td style={{ textAlign: 'right', fontWeight: 700 }}>{l.quantity_delivered}</td>
+                  <td style={{ textAlign: 'right', fontWeight: 500 }}>{l.quantity_delivered}</td>
                   <td style={{ textAlign: 'right' }}>{l.quantity_ordered}</td>
                 </tr>
               ))}
@@ -170,7 +150,7 @@ export const DeliveryNoteDetailView: React.FC = () => {
         </div>
 
         <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', padding: '16px' }}>
-          <div style={{ fontWeight: 700, marginBottom: '10px' }}>Delivery info</div>
+          <div style={{ fontWeight: 500, marginBottom: '10px' }}>Delivery info</div>
           <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr', gap: '8px', fontSize: '13.5px' }}>
             <span style={{ color: 'var(--erp-text-muted)' }}>Planned date</span>
             <span>{fmtDate(dn.planned_date)}</span>
@@ -192,40 +172,39 @@ export const DeliveryNoteDetailView: React.FC = () => {
               {dn.generated_invoices.map((i, idx) => (
                 <React.Fragment key={i.id}>
                   {idx > 0 && ', '}
-                  <Link to={`/invoices/${i.id}`} style={{ color: '#166534', fontWeight: 700 }}>
+                  <Link to={`/invoices/${i.id}`} style={{ color: '#166534', fontWeight: 500 }}>
                     {i.invoice_number}
                   </Link>
                 </React.Fragment>
               ))}
             </div>
           )}
-
-          {dn.status !== 'Delivered' && (
-            <div style={{ marginTop: '14px', padding: '10px 12px', borderRadius: '8px', backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af', fontSize: '13px' }}>
-              When delivery is confirmed, the delivery-milestone invoice is created automatically from the payment term.
-            </div>
-          )}
         </div>
       </div>
 
-      <Modal isOpen={confirmOpen} onClose={() => setConfirmOpen(false)} title={`Confirm delivery – ${dn.dn_number}`} maxWidth="460px">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <Modal isOpen={confirmOpen} onClose={() => setConfirmOpen(false)} title={`Confirm delivery – ${dn.dn_number}`} maxWidth="540px">
+        <div className="erp-modal-body">
           <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Received by (name) *</label>
-            <Input className="erp-input" value={receivedBy} onChange={e => setReceivedBy(e.target.value)} />
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 500, marginBottom: '6px' }}>Received by (name) *</label>
+            <Input
+              className="erp-input"
+              placeholder="Enter recipient name"
+              value={receivedBy}
+              onChange={e => setReceivedBy(e.target.value)}
+            />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Delivered date</label>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 500, marginBottom: '6px' }}>Delivered date</label>
             <Input className="erp-input" type="date" value={deliveredDate} onChange={e => setDeliveredDate(e.target.value)} />
           </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
-            <button type="button" className="erp-btn" onClick={() => setConfirmOpen(false)}>
-              Cancel
-            </button>
-            <button type="button" className="erp-btn erp-btn-primary" disabled={busy} onClick={handleConfirm}>
-              {busy ? 'Confirming...' : 'Confirm Delivered'}
-            </button>
-          </div>
+        </div>
+        <div className="erp-modal-footer">
+          <button type="button" className="erp-btn" onClick={() => setConfirmOpen(false)}>
+            Cancel
+          </button>
+          <button type="button" className="erp-btn erp-btn-primary" disabled={busy} onClick={handleConfirm}>
+            {busy ? 'Confirming...' : 'Confirm Delivered'}
+          </button>
         </div>
       </Modal>
 

@@ -46,16 +46,13 @@ export const Phase1QuotationsView: React.FC = () => {
 
   return (
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
-      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-        <div>
-          <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{'Quotations'}</h1>
-        </div>
-        {can('manage_quotes') && (
-          <Button onClick={() => setCreating(true)}>
+      {can('manage_quotes') && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '16px' }}>
+          <button type="button" className="erp-btn erp-btn-primary" onClick={() => navigate({ to: '/quotations/new' })}>
             <Plus size={15} /> New Quotation
-          </Button>
-        )}
-      </div>
+          </button>
+        </div>
+      )}
 
       {creating && (
         <QuotationFormDialog

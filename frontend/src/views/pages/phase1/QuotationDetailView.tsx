@@ -164,8 +164,13 @@ export const QuotationDetailView: React.FC = () => {
                   <button type="button" className="erp-btn" style={{ backgroundColor: '#dc2626', borderColor: '#dc2626', color: '#ffffff' }} disabled={busy} onClick={() => setRejectOpen(true)}>
                     <XCircle size={14} /> Lost
                   </button>
-                  <button type="button" className="erp-btn" style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', color: '#ffffff' }} disabled={busy} onClick={() => { setError(null); setConvertOpen(true); }}>
-                    <Check size={14} /> Won
+                  <button
+                    type="button"
+                    className="erp-btn erp-btn-primary"
+                    disabled={busy}
+                    onClick={() => handleAction(`/sales-quotations/${quote.id}/approve`)}
+                  >
+                    <Check size={14} /> Customer Approved
                   </button>
                 </>
               )}

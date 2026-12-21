@@ -33,7 +33,7 @@ function getBreadcrumb(path: string, role: UserRole): { parent?: { label: string
 }
 
 export const Header: React.FC<HeaderProps> = ({ currentPath }) => {
-  const { users, currentUser, role, roleMeta, switchUser } = useAuth();
+  const { users, currentUser, role, switchUser } = useAuth();
   const navigate = useNavigate();
   const crumb = getBreadcrumb(currentPath, role);
 
@@ -51,20 +51,6 @@ export const Header: React.FC<HeaderProps> = ({ currentPath }) => {
     <header className="erp-header">
       <div className="erp-header-left">
         <div className="erp-breadcrumb">
-          <Link
-            to={roleMeta.home}
-            style={{
-              textDecoration: 'none',
-              color: 'inherit',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              fontSize: '15px',
-            }}
-          >
-            <img src="/logo.png" alt="Home" style={{ width: 24, height: 24, borderRadius: 6 }} />
-          </Link>
-          <ChevronRight size={14} style={{ color: 'var(--erp-text-light)' }} />
           {crumb.parent && (
             <>
               <Link to={crumb.parent.to} style={{ textDecoration: 'none', color: 'var(--erp-text-muted)', fontSize: '14px' }}>

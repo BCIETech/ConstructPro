@@ -362,7 +362,7 @@ def cancel_order(
     so = _load_order(db, order_id, current_user)
     if so.stage == "Cancelled":
         raise HTTPException(status_code=400, detail="Order is already cancelled")
-    if any((l.delivered_qty or 0) > 0 for l in so.lines) or any(d.status in ("Out for Delivery", "Delivered") for d in so.delivery_notes):
+    if any((l.delivered_qty or 0) > 0 for l in so.lines) or any(d.status in ("In Transit", "Out for Delivery", "Delivered") for d in so.delivery_notes):
         raise HTTPException(status_code=400, detail="Goods already delivered or on the way – cannot cancel. Use a return/credit process instead.")
     paid = so_paid_amount(so)
     if paid > 0 and current_user.role != "Owner":
