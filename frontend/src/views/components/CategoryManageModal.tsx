@@ -3,6 +3,7 @@ import { Plus, Edit2, Trash2, Check, X } from 'lucide-react';
 import { Modal } from './Modal';
 import type { ProductCategory, ProductCategoryFormData } from '../../models/types';
 
+import { Input } from '@/components/ui/input';
 interface CategoryManageModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -113,7 +114,7 @@ export const CategoryManageModal: React.FC<CategoryManageModalProps> = ({
         <form onSubmit={handleCreate} style={{ width: '100%' }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', width: '100%' }}>
             <div style={{ flex: 1 }}>
-              <input
+              <Input
                 type="text"
                 className="erp-input"
                 placeholder="Category Name"
@@ -133,7 +134,7 @@ export const CategoryManageModal: React.FC<CategoryManageModalProps> = ({
             </div>
 
             <div style={{ flex: 1.3 }}>
-              <input
+              <Input
                 type="text"
                 className="erp-input"
                 placeholder="Description"
@@ -186,7 +187,7 @@ export const CategoryManageModal: React.FC<CategoryManageModalProps> = ({
                         <td>
                           {isEditing ? (
                             <div>
-                              <input
+                              <Input
                                 type="text"
                                 className="erp-input"
                                 value={editName}
@@ -213,7 +214,7 @@ export const CategoryManageModal: React.FC<CategoryManageModalProps> = ({
 
                         <td>
                           {isEditing ? (
-                            <input
+                            <Input
                               type="text"
                               className="erp-input"
                               value={editDesc}

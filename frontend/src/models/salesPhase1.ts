@@ -2,7 +2,7 @@
  * TypeScript models and formatting helpers for Depo Wattana Phase 1 Sales App.
  */
 
-export type UserRole = 'Owner' | 'Sales Manager' | 'Sales' | 'Accountant' | 'Production';
+export type UserRole = 'Owner' | 'Sales' | 'Project Manager';
 
 export interface AppUser {
   id: number;

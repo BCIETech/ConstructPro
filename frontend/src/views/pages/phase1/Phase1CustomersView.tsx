@@ -9,6 +9,8 @@ import { fmtMoney } from '../../../models/salesPhase1';
 import type { SalesCustomer } from '../../../models/salesPhase1';
 import type { PaymentTerm } from '../../../models/types';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
 export const Phase1CustomersView: React.FC = () => {
   const { users, currentUser, role, can } = useAuth();
   const navigate = useNavigate();
@@ -166,7 +168,7 @@ export const Phase1CustomersView: React.FC = () => {
         <div style={{ display: 'flex', gap: '10px', padding: '12px', borderBottom: '1px solid var(--erp-border)', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', flex: 1, minWidth: '200px', maxWidth: '360px' }}>
             <Search size={15} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--erp-text-light)' }} />
-            <input
+            <Input
               className="erp-input"
               style={{ paddingLeft: '32px' }}
               placeholder="Search customer..."
@@ -175,7 +177,7 @@ export const Phase1CustomersView: React.FC = () => {
             />
           </div>
           {role !== 'Sales' && salesUsers.length > 0 && (
-            <select
+            <AppSelect
               className="erp-input"
               style={{ maxWidth: '200px' }}
               value={salespersonFilter}
@@ -187,9 +189,9 @@ export const Phase1CustomersView: React.FC = () => {
                   {u.full_name}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           )}
-          <select
+          <AppSelect
             className="erp-input"
             style={{ maxWidth: '200px' }}
             value={ratingFilter}
@@ -201,7 +203,7 @@ export const Phase1CustomersView: React.FC = () => {
                 Rating {r}
               </option>
             ))}
-          </select>
+          </AppSelect>
         </div>
 
         <div style={{ overflowX: 'auto' }}>
@@ -280,50 +282,50 @@ export const Phase1CustomersView: React.FC = () => {
         <form onSubmit={handleSave} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Contact name *</label>
-            <input className="erp-input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
+            <Input className="erp-input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Company (optional)</label>
-            <input className="erp-input" value={form.company} onChange={e => setForm({ ...form, company: e.target.value })} />
+            <Input className="erp-input" value={form.company} onChange={e => setForm({ ...form, company: e.target.value })} />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Phone *</label>
-            <input className="erp-input" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} required />
+            <Input className="erp-input" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} required />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Email</label>
-            <input className="erp-input" type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
+            <Input className="erp-input" type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Type</label>
-            <select className="erp-input" value={form.customer_type} onChange={e => setForm({ ...form, customer_type: e.target.value })}>
+            <AppSelect className="erp-input" value={form.customer_type} onChange={e => setForm({ ...form, customer_type: e.target.value })}>
               <option>Retail</option>
               <option>Business</option>
               <option>Contractor</option>
-            </select>
+            </AppSelect>
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Lead source</label>
-            <select className="erp-input" value={form.lead_source} onChange={e => setForm({ ...form, lead_source: e.target.value })}>
+            <AppSelect className="erp-input" value={form.lead_source} onChange={e => setForm({ ...form, lead_source: e.target.value })}>
               <option>Facebook</option>
               <option>Telegram</option>
               <option>Walk-in</option>
               <option>Referral</option>
               <option>Sales visit</option>
               <option>TikTok</option>
-            </select>
+            </AppSelect>
           </div>
           <div style={{ gridColumn: '1 / -1' }}>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Address</label>
-            <input className="erp-input" value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} />
+            <Input className="erp-input" value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Province</label>
-            <input className="erp-input" value={form.province} onChange={e => setForm({ ...form, province: e.target.value })} />
+            <Input className="erp-input" value={form.province} onChange={e => setForm({ ...form, province: e.target.value })} />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Default payment term</label>
-            <select
+            <AppSelect
               className="erp-input"
               value={form.default_payment_term_id}
               onChange={e => setForm({ ...form, default_payment_term_id: e.target.value })}
@@ -333,11 +335,11 @@ export const Phase1CustomersView: React.FC = () => {
                   {t.name_en}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Credit limit ($, 0 = cash)</label>
-            <input
+            <Input
               className="erp-input"
               type="number"
               min={0}
@@ -347,7 +349,7 @@ export const Phase1CustomersView: React.FC = () => {
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Salesperson</label>
-            <select
+            <AppSelect
               className="erp-input"
               disabled={role === 'Sales'}
               value={form.salesperson}
@@ -358,7 +360,7 @@ export const Phase1CustomersView: React.FC = () => {
                   {u.full_name}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </div>
           {formError && (
             <div style={{ gridColumn: '1 / -1', color: 'var(--erp-text-error)', fontSize: '13px' }}>{formError}</div>

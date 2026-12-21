@@ -7,7 +7,7 @@ Centralizes:
 - Automatic milestone invoicing on order, production, and delivery triggers
 - Deposit-gate enforcement before production can start
 - Automatic customer payment rating (A/B/C/D/New) and credit/aging stats
-- Role-based access control (Owner, Sales Manager, Sales, Accountant, Production)
+- Role-based access control (Owner, Sales, Project Manager)
 """
 
 import json
@@ -45,16 +45,16 @@ RATING_META: Dict[str, Dict[str, str]] = {
 }
 
 ROLE_PERMISSIONS: Dict[str, List[str]] = {
-    "manage_quotes": ["Owner", "Sales Manager", "Sales"],
-    "manage_customers": ["Owner", "Sales Manager", "Sales"],
-    "manage_production": ["Owner", "Production"],
-    "manage_deliveries": ["Owner", "Production"],
-    "record_payment": ["Owner", "Accountant"],
-    "send_reminder": ["Owner", "Sales Manager", "Sales", "Accountant"],
-    "export_invoices": ["Owner", "Sales Manager", "Accountant"],
+    "manage_quotes": ["Owner", "Sales"],
+    "manage_customers": ["Owner", "Sales"],
+    "manage_production": ["Owner", "Project Manager"],
+    "manage_deliveries": ["Owner", "Project Manager"],
+    "record_payment": ["Owner"],
+    "send_reminder": ["Owner", "Sales"],
+    "export_invoices": ["Owner"],
     "manage_settings": ["Owner"],
     "manage_quotas": ["Owner"],
-    "view_prices": ["Owner", "Sales Manager", "Sales", "Accountant"],
+    "view_prices": ["Owner", "Sales"],
 }
 
 

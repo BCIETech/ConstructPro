@@ -4,6 +4,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useAuth, ROLE_META } from '../../context/AuthContext';
 import type { UserRole } from '../../models/salesPhase1';
 
+import { AppSelect } from '@/components/ui/app-select';
 interface HeaderProps {
   currentPath: string;
   onRefresh?: () => void;
@@ -20,7 +21,7 @@ function getBreadcrumb(path: string, role: UserRole): { parent?: { label: string
   if (path.startsWith('/quotations')) return { title: role === 'Sales' ? 'My Quotations' : 'Quotations' };
   if (path.startsWith('/orders/')) return { parent: { label: 'Sales Orders', to: '/orders' }, title: 'Sales Order' };
   if (path.startsWith('/orders')) return { title: role === 'Sales' ? 'My Sales Orders' : 'Sales Orders' };
-  if (path.startsWith('/production')) return { title: role === 'Production' ? 'Production Board' : 'Production Status' };
+  if (path.startsWith('/production')) return { title: role === 'Project Manager' ? 'Production Board' : 'Production Status' };
   if (path.startsWith('/deliveries/')) return { parent: { label: 'Delivery Notes', to: '/deliveries' }, title: 'Delivery Note' };
   if (path.startsWith('/deliveries')) return { title: 'Delivery Notes' };
   if (path.startsWith('/invoices/')) return { parent: { label: 'Invoices', to: '/invoices' }, title: 'Invoice' };
@@ -29,8 +30,6 @@ function getBreadcrumb(path: string, role: UserRole): { parent?: { label: string
   if (path.startsWith('/settings/payment-terms')) return { title: 'Payment Terms' };
   if (path.startsWith('/settings/company-profile')) return { title: 'Company Profile' };
   if (role === 'Sales') return { title: 'My Day' };
-  if (role === 'Sales Manager') return { title: 'Team Dashboard' };
-  if (role === 'Accountant') return { title: 'Collection' };
   return { title: 'Dashboard' };
 }
 
@@ -39,7 +38,7 @@ export const Header: React.FC<HeaderProps> = ({ currentPath }) => {
   const navigate = useNavigate();
   const crumb = getBreadcrumb(currentPath, role);
 
-  const handleUserChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+  const handleUserChange = (e: { target: { value: string } }) => {
     const nextUsername = e.target.value;
     const nextUser = users.find(u => u.username === nextUsername);
     switchUser(nextUsername);
@@ -111,19 +110,19 @@ export const Header: React.FC<HeaderProps> = ({ currentPath }) => {
           {role} · {roleMeta.info}
         </span>
 
-        <select
+        <AppSelect
           aria-label="Switch active role account"
           value={currentUser?.username || 'owner'}
           onChange={handleUserChange}
           className="erp-input"
-          style={{ width: 'auto', minWidth: '175px', height: '34px', padding: '4px 10px', fontSize: '13px' }}
+          style={{ width: 'auto', minWidth: '175px', height: '44px', fontSize: '14px' }}
         >
           {users.map(u => (
             <option key={u.username} value={u.username}>
               {u.full_name} – {u.role}
             </option>
           ))}
-        </select>
+        </AppSelect>
       </div>
     </header>
   );

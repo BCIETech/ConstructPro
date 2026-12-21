@@ -34,6 +34,8 @@ import {
   viewDocumentInNewTab
 } from '../../utils/exportTemplate';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
 interface ProjectDoc {
   id: number;
   name: string;
@@ -2301,7 +2303,7 @@ export const ProjectWorkflowView: React.FC = () => {
           <div className="erp-modal-body">
             <div className="erp-form-group">
               <label className="erp-form-label">Name <span style={{ color: 'var(--erp-text-error)' }}>*</span></label>
-              <input
+              <Input
                 type="text"
                 required
                 placeholder="Person or Team Name"
@@ -2312,7 +2314,7 @@ export const ProjectWorkflowView: React.FC = () => {
             </div>
             <div className="erp-form-group">
               <label className="erp-form-label">Role <span style={{ color: 'var(--erp-text-error)' }}>*</span></label>
-              <select
+              <AppSelect
                 className="erp-input"
                 value={personnelRoleInput}
                 onChange={e => setPersonnelRoleInput(e.target.value)}
@@ -2320,11 +2322,11 @@ export const ProjectWorkflowView: React.FC = () => {
                 <option value="Project Manager">Project Manager</option>
                 <option value="Architecture">Architecture</option>
                 <option value="Worker">Worker</option>
-              </select>
+              </AppSelect>
             </div>
             <div className="erp-form-group">
               <label className="erp-form-label">Scope</label>
-              <input
+              <Input
                 type="text"
                 placeholder="Assignment Scope"
                 className="erp-input"
@@ -2369,7 +2371,7 @@ export const ProjectWorkflowView: React.FC = () => {
               <label className="erp-form-label">
                 Material Name <span style={{ color: 'var(--erp-text-error)' }}>*</span>
               </label>
-              <input
+              <Input
                 type="text"
                 className={`erp-input ${materialErrors.name ? 'erp-input-error' : ''}`}
                 placeholder="Material Name"
@@ -2389,7 +2391,7 @@ export const ProjectWorkflowView: React.FC = () => {
               <label className="erp-form-label">
                 Required Quantity <span style={{ color: 'var(--erp-text-error)' }}>*</span>
               </label>
-              <input
+              <Input
                 type="number"
                 min="0.01"
                 step="any"
@@ -2440,7 +2442,7 @@ export const ProjectWorkflowView: React.FC = () => {
           <div className="erp-modal-body">
             <div className="erp-form-group">
               <label className="erp-form-label">Document Name *</label>
-              <input
+              <Input
                 type="text"
                 required
                 placeholder="Document Title or Reference"
@@ -2452,8 +2454,7 @@ export const ProjectWorkflowView: React.FC = () => {
 
             <div className="erp-form-group">
               <label className="erp-form-label">Document Type</label>
-              <select
-                className="erp-select"
+              <AppSelect
                 value={newDoc.document_type}
                 onChange={e => setNewDoc({ ...newDoc, document_type: e.target.value })}
               >
@@ -2465,7 +2466,7 @@ export const ProjectWorkflowView: React.FC = () => {
                 <option value="Photo">Photo</option>
                 <option value="Report">Report</option>
                 <option value="Schedule">Schedule</option>
-              </select>
+              </AppSelect>
             </div>
 
             <div className="erp-form-group">
@@ -2515,7 +2516,7 @@ export const ProjectWorkflowView: React.FC = () => {
           <div className="erp-modal-body">
             <div className="erp-form-group">
               <label className="erp-form-label">Payment Amount ($) *</label>
-              <input
+              <Input
                 type="number"
                 min="0.01"
                 step="0.01"
@@ -2536,7 +2537,7 @@ export const ProjectWorkflowView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Payment Date</label>
-                <input
+                <Input
                   type="date"
                   className="erp-input"
                   value={newPayment.payment_date}
@@ -2546,8 +2547,7 @@ export const ProjectWorkflowView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Payment Method</label>
-                <select
-                  className="erp-select"
+                <AppSelect
                   value={newPayment.payment_method}
                   onChange={e => setNewPayment({ ...newPayment, payment_method: e.target.value })}
                 >
@@ -2555,13 +2555,13 @@ export const ProjectWorkflowView: React.FC = () => {
                   <option value="Cash">Cash</option>
                   <option value="Cheque">Cheque</option>
                   <option value="Credit Card">Credit Card</option>
-                </select>
+                </AppSelect>
               </div>
             </div>
 
             <div className="erp-form-group">
               <label className="erp-form-label">Reference Number (Optional)</label>
-              <input
+              <Input
                 type="text"
                 placeholder="Transaction or Cheque Reference Number"
                 className="erp-input"
@@ -2615,7 +2615,7 @@ export const ProjectWorkflowView: React.FC = () => {
               <label className="erp-form-label">
                 Task Name <span style={{ color: 'var(--erp-text-error)' }}>*</span>
               </label>
-              <input
+              <Input
                 type="text"
                 required
                 placeholder="Task or Milestone Name"
@@ -2636,7 +2636,7 @@ export const ProjectWorkflowView: React.FC = () => {
 
             <div className="erp-form-group">
               <label className="erp-form-label">Description (Optional)</label>
-              <input
+              <Input
                 type="text"
                 placeholder="Description or Instructions"
                 className="erp-input"
@@ -2650,7 +2650,7 @@ export const ProjectWorkflowView: React.FC = () => {
                 <label className="erp-form-label">
                   Start Date <span style={{ color: 'var(--erp-text-error)' }}>*</span>
                 </label>
-                <input
+                <Input
                   type="date"
                   required
                   className="erp-input"
@@ -2671,7 +2671,7 @@ export const ProjectWorkflowView: React.FC = () => {
                 <label className="erp-form-label">
                   Est. End Date <span style={{ color: 'var(--erp-text-error)' }}>*</span>
                 </label>
-                <input
+                <Input
                   type="date"
                   required
                   className="erp-input"
@@ -2723,7 +2723,7 @@ export const ProjectWorkflowView: React.FC = () => {
                 <label className="erp-form-label">
                   Subtask Name <span style={{ color: 'var(--erp-text-error)' }}>*</span>
                 </label>
-                <input
+                <Input
                   type="text"
                   required
                   placeholder="Subtask Title"
@@ -2754,7 +2754,7 @@ export const ProjectWorkflowView: React.FC = () => {
                       <label className="erp-form-label">
                         Start Date <span style={{ color: 'var(--erp-text-error)' }}>*</span>
                       </label>
-                      <input
+                      <Input
                         type="date"
                         required
                         className="erp-input"
@@ -2781,7 +2781,7 @@ export const ProjectWorkflowView: React.FC = () => {
                       <label className="erp-form-label">
                         Est. End Date <span style={{ color: 'var(--erp-text-error)' }}>*</span>
                       </label>
-                      <input
+                      <Input
                         type="date"
                         required
                         className="erp-input"
@@ -2809,7 +2809,7 @@ export const ProjectWorkflowView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Description (Optional)</label>
-                <input
+                <Input
                   type="text"
                   placeholder="Subtask Description or Notes"
                   className="erp-input"
@@ -2893,7 +2893,7 @@ export const ProjectWorkflowView: React.FC = () => {
               <label className="erp-form-label">
                 Subtask Name <span style={{ color: 'var(--erp-text-error)' }}>*</span>
               </label>
-              <input
+              <Input
                 type="text"
                 required
                 autoFocus
@@ -2915,7 +2915,7 @@ export const ProjectWorkflowView: React.FC = () => {
 
             <div className="erp-form-group">
               <label className="erp-form-label">Description (Optional)</label>
-              <input
+              <Input
                 type="text"
                 placeholder="Subtask Description or Notes"
                 className="erp-input"
@@ -2936,7 +2936,7 @@ export const ProjectWorkflowView: React.FC = () => {
                     <label className="erp-form-label">
                       Start Date <span style={{ color: 'var(--erp-text-error)' }}>*</span>
                     </label>
-                    <input
+                    <Input
                       type="date"
                       required
                       className="erp-input"
@@ -2963,7 +2963,7 @@ export const ProjectWorkflowView: React.FC = () => {
                     <label className="erp-form-label">
                       Est. End Date <span style={{ color: 'var(--erp-text-error)' }}>*</span>
                     </label>
-                    <input
+                    <Input
                       type="date"
                       required
                       className="erp-input"

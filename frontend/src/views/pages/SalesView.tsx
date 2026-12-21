@@ -29,6 +29,8 @@ import { StatusBadge } from '../components/StatusBadge';
 import { Modal } from '../components/Modal';
 import type { ProjectStatus, Project } from '../../models/types';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
 const PROJECT_TYPE_OPTIONS = [
   'Window & Door Installation',
   'Curtain Wall & Facade',
@@ -241,7 +243,7 @@ export const SalesView: React.FC = () => {
           {/* Search Bar */}
           <div className="erp-input-group">
             <Search className="erp-input-icon" />
-            <input
+            <Input
               type="text"
               placeholder="Search projects..."
               value={searchQuery}
@@ -252,16 +254,15 @@ export const SalesView: React.FC = () => {
           </div>
 
           {/* Status Filter (right next to search field) */}
-          <select
+          <AppSelect
             value={statusFilter}
             onChange={e => setStatusFilter(e.target.value)}
-            className="erp-select"
-          >
+            >
             <option value="All">All Statuses ({totalCount})</option>
             {STATUS_OPTIONS.map(s => (
               <option key={s} value={s}>{s}</option>
             ))}
-          </select>
+          </AppSelect>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -804,7 +805,7 @@ export const SalesView: React.FC = () => {
           <div className="erp-modal-body">
             <div className="erp-form-group">
               <label className="erp-form-label">Project Name *</label>
-              <input
+              <Input
                 type="text"
                 placeholder="Project Name"
                 className={`erp-input ${formErrors.project_name ? 'erp-input-error' : ''}`}
@@ -822,7 +823,7 @@ export const SalesView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Customer Name</label>
-                <input
+                <Input
                   type="text"
                   list="sales-customers-list"
                   placeholder="Customer Name"
@@ -839,21 +840,20 @@ export const SalesView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Project Type</label>
-                <select
-                  className="erp-select"
+                <AppSelect
                   value={formData.project_type || 'Window & Door Installation'}
                   onChange={e => setFormData({ ...formData, project_type: e.target.value })}
                 >
                   {PROJECT_TYPE_OPTIONS.map(pt => (
                     <option key={pt} value={pt}>{pt}</option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
             </div>
 
             <div className="erp-form-group">
               <label className="erp-form-label">Site Location *</label>
-              <input
+              <Input
                 type="text"
                 placeholder="Site Location"
                 className={`erp-input ${formErrors.location ? 'erp-input-error' : ''}`}
@@ -871,7 +871,7 @@ export const SalesView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Start Date *</label>
-                <input
+                <Input
                   type="date"
                   className={`erp-input ${formErrors.start_date ? 'erp-input-error' : ''}`}
                   value={formData.start_date}
@@ -887,7 +887,7 @@ export const SalesView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">End Date *</label>
-                <input
+                <Input
                   type="date"
                   className={`erp-input ${formErrors.deadline_date ? 'erp-input-error' : ''}`}
                   value={formData.deadline_date}
@@ -948,8 +948,7 @@ export const SalesView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Project Status (Sales Stage) *</label>
-                <select
-                  className="erp-select"
+                <AppSelect
                   value={statusModalValue}
                   disabled={statusModalProject?.status === 'Closed Won'}
                   onChange={e => setStatusModalValue(e.target.value as ProjectStatus)}
@@ -958,7 +957,7 @@ export const SalesView: React.FC = () => {
                   <option value="In Progress">In Progress</option>
                   <option value="Closed Won">Closed Won</option>
                   <option value="Closed Lost">Closed Lost</option>
-                </select>
+                </AppSelect>
                 {statusModalProject?.status === 'Closed Won' && (
                   <span style={{ fontSize: '11.5px', color: 'var(--erp-text-muted)', marginTop: '4px', display: 'block' }}>
                     Status cannot be changed once marked as Closed Won.

@@ -23,6 +23,9 @@ import { Modal } from '../components/Modal';
 import { StatusBadge } from '../components/StatusBadge';
 import { exportQuotationToPDF } from '../../utils/exportTemplate';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 interface ProjectDoc {
   id: number;
   name: string;
@@ -852,7 +855,7 @@ export const SaleDetailView: React.FC = () => {
                 {/* Project Name */}
                 <div>
                   <label className="erp-label">Project Name *</label>
-                  <input
+                  <Input
                     type="text"
                     placeholder="Project Name"
                     value={formData.project_name}
@@ -873,7 +876,7 @@ export const SaleDetailView: React.FC = () => {
                 {/* Project Number (Read-only) */}
                 <div>
                   <label className="erp-label">Project Number / ID</label>
-                  <input
+                  <Input
                     type="text"
                     value={formData.project_number}
                     readOnly
@@ -885,7 +888,7 @@ export const SaleDetailView: React.FC = () => {
                 {/* Customer Manual Input First */}
                 <div>
                   <label className="erp-label">Customer *</label>
-                  <input
+                  <Input
                     type="text"
                     list="customer-suggestions"
                     placeholder="Customer Name"
@@ -927,16 +930,15 @@ export const SaleDetailView: React.FC = () => {
                 {/* Project Type */}
                 <div>
                   <label className="erp-label">Project Type</label>
-                  <select
+                  <AppSelect
                     value={formData.project_type}
                     onChange={e => setFormData(prev => ({ ...prev, project_type: e.target.value }))}
-                    className="erp-select"
                     style={{ width: '100%' }}
                   >
                     {PROJECT_TYPE_OPTIONS.map(pt => (
                       <option key={pt} value={pt}>{pt}</option>
                     ))}
-                  </select>
+                  </AppSelect>
                 </div>
 
                 {/* Sales Status: Draft, Closed Won, Closed Lost */}
@@ -949,7 +951,7 @@ export const SaleDetailView: React.FC = () => {
                       </span>
                     )}
                   </div>
-                  <select
+                  <AppSelect
                     value={formData.status}
                     disabled={isAlreadyClosedWon}
                     onChange={async e => {
@@ -1010,7 +1012,7 @@ export const SaleDetailView: React.FC = () => {
                         }
                       }
                     }}
-                    className={`erp-select ${formErrors.status ? 'erp-input-error' : ''}`}
+                    className={`${formErrors.status ? 'erp-input-error' : ''}`}
                     style={{
                       width: '100%',
                       fontWeight: 500,
@@ -1022,7 +1024,7 @@ export const SaleDetailView: React.FC = () => {
                     {SALES_STATUS_OPTIONS.map(st => (
                       <option key={st} value={st}>{st}</option>
                     ))}
-                  </select>
+                  </AppSelect>
                   {formErrors.status && (
                     <span style={{ fontSize: '11.5px', color: '#b91c1c', marginTop: '4px', display: 'block' }}>
                       {formErrors.status}
@@ -1038,7 +1040,7 @@ export const SaleDetailView: React.FC = () => {
                 {/* Sales Person */}
                 <div>
                   <label className="erp-label">Sales Person *</label>
-                  <input
+                  <Input
                     type="text"
                     placeholder="Salesperson Name"
                     value={formData.sales_person}
@@ -1059,7 +1061,7 @@ export const SaleDetailView: React.FC = () => {
                 {/* Site Location */}
                 <div>
                   <label className="erp-label">Site Location *</label>
-                  <input
+                  <Input
                     type="text"
                     placeholder="Site Location"
                     value={formData.location}
@@ -1100,7 +1102,7 @@ export const SaleDetailView: React.FC = () => {
                 {/* Contact Person */}
                 <div>
                   <label className="erp-label">Contact Person *</label>
-                  <input
+                  <Input
                     type="text"
                     placeholder="Contact Person Name"
                     value={formData.contact_person}
@@ -1121,7 +1123,7 @@ export const SaleDetailView: React.FC = () => {
                 {/* Telephone */}
                 <div>
                   <label className="erp-label">Telephone *</label>
-                  <input
+                  <Input
                     type="text"
                     placeholder="Phone Number"
                     value={formData.customer_phone}
@@ -1142,7 +1144,7 @@ export const SaleDetailView: React.FC = () => {
                 {/* Email */}
                 <div>
                   <label className="erp-label">Email</label>
-                  <input
+                  <Input
                     type="email"
                     placeholder="Email Address"
                     value={formData.customer_email}
@@ -1155,22 +1157,21 @@ export const SaleDetailView: React.FC = () => {
                 {/* Preferred Contact Method */}
                 <div>
                   <label className="erp-label">Preferred Contact Method</label>
-                  <select
+                  <AppSelect
                     value={formData.preferred_contact_method}
                     onChange={e => setFormData(prev => ({ ...prev, preferred_contact_method: e.target.value }))}
-                    className="erp-select"
                     style={{ width: '100%' }}
                   >
                     {CONTACT_METHOD_OPTIONS.map(m => (
                       <option key={m} value={m}>{m}</option>
                     ))}
-                  </select>
+                  </AppSelect>
                 </div>
 
                 {/* Customer Address */}
                 <div style={{ gridColumn: '1 / -1' }}>
                   <label className="erp-label">Customer Address</label>
-                  <input
+                  <Input
                     type="text"
                     placeholder="Delivery or Billing Address"
                     value={formData.customer_address}
@@ -1203,7 +1204,7 @@ export const SaleDetailView: React.FC = () => {
                 {/* Start Date */}
                 <div>
                   <label className="erp-label">Start Date</label>
-                  <input
+                  <Input
                     type="date"
                     value={formData.start_date}
                     onChange={e => setFormData(prev => ({ ...prev, start_date: e.target.value }))}
@@ -1215,7 +1216,7 @@ export const SaleDetailView: React.FC = () => {
                 {/* Est End Date */}
                 <div>
                   <label className="erp-label">Est End Date *</label>
-                  <input
+                  <Input
                     type="date"
                     value={formData.deadline_date}
                     onChange={e => {
@@ -1266,7 +1267,7 @@ export const SaleDetailView: React.FC = () => {
                     Project Notes & Requirements
                   </span>
                 </div>
-                <textarea
+                <Textarea
                   placeholder="Project Notes and Requirements"
                   value={formData.notes}
                   onChange={e => setFormData(prev => ({ ...prev, notes: e.target.value }))}
@@ -1618,7 +1619,7 @@ export const SaleDetailView: React.FC = () => {
           <div className="erp-modal-body">
             <div className="erp-form-group">
               <label className="erp-form-label">Document Name *</label>
-              <input
+              <Input
                 type="text"
                 required
                 placeholder="Document Title or Reference"
@@ -1630,8 +1631,7 @@ export const SaleDetailView: React.FC = () => {
 
             <div className="erp-form-group">
               <label className="erp-form-label">Document Type</label>
-              <select
-                className="erp-select"
+              <AppSelect
                 value={newDoc.document_type}
                 onChange={e => setNewDoc({ ...newDoc, document_type: e.target.value })}
               >
@@ -1643,7 +1643,7 @@ export const SaleDetailView: React.FC = () => {
                 <option value="Photo">Photo</option>
                 <option value="Report">Report</option>
                 <option value="General">General</option>
-              </select>
+              </AppSelect>
             </div>
 
             <div className="erp-form-group">
@@ -1787,7 +1787,7 @@ export const SaleDetailView: React.FC = () => {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
               <div className="erp-form-group">
                 <label className="erp-form-label">Quotation Number *</label>
-                <input
+                <Input
                   type="text"
                   required
                   className={`erp-input ${quoteErrors.quotation_number ? 'error' : ''}`}
@@ -1803,7 +1803,7 @@ export const SaleDetailView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Valid Until</label>
-                <input
+                <Input
                   type="date"
                   className="erp-input"
                   value={quoteForm.valid_until}
@@ -1819,7 +1819,7 @@ export const SaleDetailView: React.FC = () => {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div className="erp-form-group">
                   <label className="erp-form-label">Material Cost ($)</label>
-                  <input
+                  <Input
                     type="number"
                     step="0.01"
                     min="0"
@@ -1831,7 +1831,7 @@ export const SaleDetailView: React.FC = () => {
 
                 <div className="erp-form-group">
                   <label className="erp-form-label">Labor & Assembly ($)</label>
-                  <input
+                  <Input
                     type="number"
                     step="0.01"
                     min="0"
@@ -1843,7 +1843,7 @@ export const SaleDetailView: React.FC = () => {
 
                 <div className="erp-form-group">
                   <label className="erp-form-label">Transportation ($)</label>
-                  <input
+                  <Input
                     type="number"
                     step="0.01"
                     min="0"
@@ -1855,7 +1855,7 @@ export const SaleDetailView: React.FC = () => {
 
                 <div className="erp-form-group">
                   <label className="erp-form-label">Installation ($)</label>
-                  <input
+                  <Input
                     type="number"
                     step="0.01"
                     min="0"
@@ -1870,7 +1870,7 @@ export const SaleDetailView: React.FC = () => {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
               <div className="erp-form-group">
                 <label className="erp-form-label">Discount Amount ($)</label>
-                <input
+                <Input
                   type="number"
                   step="0.01"
                   min="0"
@@ -1882,7 +1882,7 @@ export const SaleDetailView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Tax Rate (%)</label>
-                <input
+                <Input
                   type="number"
                   step="0.1"
                   min="0"
@@ -1945,10 +1945,9 @@ export const SaleDetailView: React.FC = () => {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                 <label className="erp-form-label" style={{ margin: 0 }}>Terms, Scope & Payment Conditions</label>
                 {availablePaymentTerms.length > 0 && (
-                  <select
-                    className="erp-select"
+                  <AppSelect
                     style={{ height: '26px', fontSize: '11.5px', maxWidth: '320px', padding: '0 8px' }}
-                    defaultValue=""
+                    value=""
                     onChange={e => {
                       const selected = availablePaymentTerms.find(t => t.id === Number(e.target.value));
                       if (selected) {
@@ -1966,10 +1965,10 @@ export const SaleDetailView: React.FC = () => {
                         {t.name_en} {t.name_kh ? `(${t.name_kh})` : ''}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 )}
               </div>
-              <textarea
+              <Textarea
                 className="erp-input"
                 rows={3}
                 value={quoteForm.notes}

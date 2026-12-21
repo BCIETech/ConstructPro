@@ -24,6 +24,9 @@ import { CategoryManageModal } from '../components/CategoryManageModal';
 import { StockOutModal } from '../components/StockOutModal';
 import type { Material, MaterialFormData } from '../../models/types';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 export const MaterialsView: React.FC = () => {
   const {
     materials,
@@ -867,7 +870,7 @@ export const MaterialsView: React.FC = () => {
           {/* Search Box */}
           <div className="erp-input-group" style={{ width: '350px', flexShrink: 0 }}>
             <Search className="erp-input-icon" />
-            <input
+            <Input
               type="text"
               placeholder="Search materials..."
               className="erp-input erp-input-with-icon"
@@ -878,8 +881,7 @@ export const MaterialsView: React.FC = () => {
           </div>
 
           {/* Category Filter */}
-          <select
-            className="erp-select"
+          <AppSelect
             style={{ width: '160px', flexShrink: 0, height: '35px', fontSize: '13px', padding: '0 10px' }}
             value={categoryFilter}
             onChange={e => {
@@ -891,11 +893,10 @@ export const MaterialsView: React.FC = () => {
             {existingCategories.map(cat => (
               <option key={cat} value={cat}>{cat}</option>
             ))}
-          </select>
+          </AppSelect>
 
           {/* Product Type Filter */}
-          <select
-            className="erp-select"
+          <AppSelect
             style={{ width: '150px', flexShrink: 0, height: '35px', fontSize: '13px', padding: '0 10px' }}
             value={productTypeFilter}
             onChange={e => setProductTypeFilter(e.target.value)}
@@ -904,18 +905,17 @@ export const MaterialsView: React.FC = () => {
             {existingProductTypes.map(t => (
               <option key={t} value={t}>{t}</option>
             ))}
-          </select>
+          </AppSelect>
 
           {/* Stock Level / Low Stock Filter */}
-          <select
-            className="erp-select"
+          <AppSelect
             style={{ width: '145px', flexShrink: 0, height: '35px', fontSize: '13px', padding: '0 10px' }}
             value={showLowStockOnly ? 'low_stock' : 'all'}
             onChange={e => setShowLowStockOnly(e.target.value === 'low_stock')}
           >
             <option value="all">All Stock</option>
             <option value="low_stock">Low Stock ({lowStockCount})</option>
-          </select>
+          </AppSelect>
         </div>
 
         {/* Action Buttons */}
@@ -1116,7 +1116,7 @@ export const MaterialsView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Item Code *</label>
-                <input
+                <Input
                   type="text"
                   placeholder="Item Code"
                   className={`erp-input ${formErrors.code ? 'erp-input-error' : ''}`}
@@ -1135,7 +1135,7 @@ export const MaterialsView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Barcode</label>
-                <input
+                <Input
                   type="text"
                   placeholder="Barcode"
                   className="erp-input"
@@ -1147,7 +1147,7 @@ export const MaterialsView: React.FC = () => {
 
             <div className="erp-form-group">
               <label className="erp-form-label">Product Name *</label>
-              <input
+              <Input
                 type="text"
                 placeholder="Product Name"
                 className={`erp-input ${formErrors.name ? 'erp-input-error' : ''}`}
@@ -1168,7 +1168,7 @@ export const MaterialsView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Category *</label>
-                <input
+                <Input
                   type="text"
                   list="inventory-categories-list"
                   placeholder="Category"
@@ -1193,7 +1193,7 @@ export const MaterialsView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Product Type</label>
-                <input
+                <Input
                   type="text"
                   list="inventory-types-list"
                   placeholder="Product Type"
@@ -1212,8 +1212,7 @@ export const MaterialsView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Unit of Measure</label>
-                <select
-                  className="erp-select"
+                <AppSelect
                   value={formData.unit}
                   onChange={e => setFormData({ ...formData, unit: e.target.value })}
                 >
@@ -1224,12 +1223,12 @@ export const MaterialsView: React.FC = () => {
                   <option value="set">Sets (set)</option>
                   <option value="roll">Rolls (roll)</option>
                   <option value="box">Boxes (box)</option>
-                </select>
+                </AppSelect>
               </div>
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Price</label>
-                <input
+                <Input
                   type="number"
                   step="0.01"
                   min="0"
@@ -1246,7 +1245,7 @@ export const MaterialsView: React.FC = () => {
                 <label className="erp-form-label">
                   {editingMaterial ? 'Current Stock' : 'Initial Stock'}
                 </label>
-                <input
+                <Input
                   type="number"
                   step="any"
                   min="0"
@@ -1259,7 +1258,7 @@ export const MaterialsView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Minimum Stock</label>
-                <input
+                <Input
                   type="number"
                   step="any"
                   min="0"
@@ -1275,7 +1274,7 @@ export const MaterialsView: React.FC = () => {
               <label className="erp-form-label">Warehouse Storage</label>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
                 <div>
-                  <input
+                  <Input
                     type="text"
                     placeholder="Row"
                     className="erp-input"
@@ -1284,7 +1283,7 @@ export const MaterialsView: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <input
+                  <Input
                     type="text"
                     placeholder="Bay"
                     className="erp-input"
@@ -1293,7 +1292,7 @@ export const MaterialsView: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <input
+                  <Input
                     type="text"
                     placeholder="Level"
                     className="erp-input"
@@ -1313,7 +1312,7 @@ export const MaterialsView: React.FC = () => {
               <label className="erp-form-label">Product Image</label>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                  <input
+                  <Input
                     type="text"
                     placeholder="Image URL (e.g. /products/frosted_glass.jpg or https://...)"
                     className="erp-input"
@@ -1390,7 +1389,7 @@ export const MaterialsView: React.FC = () => {
 
             <div className="erp-form-group">
               <label className="erp-form-label">Notes / Specs</label>
-              <textarea
+              <Textarea
                 rows={2}
                 placeholder="Notes"
                 className="erp-input"
@@ -1433,8 +1432,7 @@ export const MaterialsView: React.FC = () => {
           <div className="erp-modal-body" style={{ maxHeight: 'calc(88vh - 120px)', overflowY: 'auto', overflowX: 'hidden' }}>
             <div className="erp-form-group">
               <label className="erp-form-label">Movement Type *</label>
-              <select
-                className="erp-select"
+              <AppSelect
                 value={adjustData.movementType}
                 onChange={e => setAdjustData({ ...adjustData, movementType: e.target.value })}
               >
@@ -1442,14 +1440,14 @@ export const MaterialsView: React.FC = () => {
                 <option value="Stock Out">Stock Out</option>
                 <option value="Direct Adjustment">Direct Adjustment</option>
                 <option value="Return Stock">Return Stock</option>
-              </select>
+              </AppSelect>
             </div>
 
             <div className="erp-form-group">
               <label className="erp-form-label">
                 {adjustData.movementType === 'Direct Adjustment' ? 'New Exact Stock Level' : 'Quantity'} *
               </label>
-              <input
+              <Input
                 type="number"
                 step="any"
                 min="0.1"
@@ -1469,8 +1467,7 @@ export const MaterialsView: React.FC = () => {
 
             <div className="erp-form-group">
               <label className="erp-form-label">Project</label>
-              <select
-                className="erp-select"
+              <AppSelect
                 value={adjustData.projectId}
                 onChange={e => setAdjustData({ ...adjustData, projectId: e.target.value ? Number(e.target.value) : '' })}
               >
@@ -1480,7 +1477,7 @@ export const MaterialsView: React.FC = () => {
                     {proj.project_name || (proj as any).name || `Project #${proj.id}`}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
 

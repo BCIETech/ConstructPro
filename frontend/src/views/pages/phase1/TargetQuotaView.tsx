@@ -6,6 +6,7 @@ import { ScoreboardTable } from './Phase1DashboardView';
 import { fmtMoney } from '../../../models/salesPhase1';
 import type { TargetQuotaSummary } from '../../../models/salesPhase1';
 
+import { Input } from '@/components/ui/input';
 export const TargetQuotaView: React.FC = () => {
   const { role, currentUser, can } = useAuth();
   const [summary, setSummary] = useState<TargetQuotaSummary | null>(null);
@@ -107,7 +108,7 @@ export const TargetQuotaView: React.FC = () => {
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--erp-text-muted)', marginBottom: '6px', textTransform: 'uppercase' }}>
                   {s.full_name}
                 </label>
-                <input
+                <Input
                   type="number"
                   min={0}
                   className="erp-input"

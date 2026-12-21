@@ -30,6 +30,8 @@ import type { Project, ProjectStatus, ProjectFormData, ProjectItemFormData, Cust
 import { exportProjectToPDF, exportProjectToWord } from '../../utils/exportTemplate';
 import { getProjectCalculatedProgress } from '../../utils/taskProgress';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
 const STATUS_OPTIONS: ProjectStatus[] = [
   'Incoming Project',
   'Accepted',
@@ -470,7 +472,7 @@ export const ProjectsView: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
           <div className="erp-input-group">
             <Search className="erp-input-icon" />
-            <input
+            <Input
               type="text"
               placeholder="Search project ID, name, or location..."
               className="erp-input erp-input-with-icon"
@@ -480,8 +482,7 @@ export const ProjectsView: React.FC = () => {
             />
           </div>
 
-          <select
-            className="erp-select"
+          <AppSelect
             value={statusFilter}
             onChange={e => setStatusFilter(e.target.value)}
           >
@@ -489,7 +490,7 @@ export const ProjectsView: React.FC = () => {
             {STATUS_OPTIONS.map(s => (
               <option key={s} value={s}>{s}</option>
             ))}
-          </select>
+          </AppSelect>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -1293,7 +1294,7 @@ export const ProjectsView: React.FC = () => {
 
             <div className="erp-form-group">
               <label className="erp-form-label">Project Name *</label>
-              <input
+              <Input
                 type="text"
                 placeholder="Project Name"
                 className={`erp-input ${formErrors.project_name ? 'erp-input-error' : ''}`}
@@ -1311,7 +1312,7 @@ export const ProjectsView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Customer Name</label>
-                <input
+                <Input
                   type="text"
                   list="project-customers-list"
                   placeholder="Customer Name"
@@ -1328,8 +1329,7 @@ export const ProjectsView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Project Type</label>
-                <select
-                  className="erp-select"
+                <AppSelect
                   value={newProject.project_type || 'Window & Door Installation'}
                   onChange={e => setNewProject({ ...newProject, project_type: e.target.value })}
                 >
@@ -1340,13 +1340,13 @@ export const ProjectsView: React.FC = () => {
                   <option value="Residential Glazing">Residential Glazing</option>
                   <option value="Aluminum Fabrication">Aluminum Fabrication</option>
                   <option value="Custom Glazing & Metal Works">Custom Glazing & Metal Works</option>
-                </select>
+                </AppSelect>
               </div>
             </div>
 
             <div className="erp-form-group">
               <label className="erp-form-label">Site Location *</label>
-              <input
+              <Input
                 type="text"
                 placeholder="Site Location"
                 className={`erp-input ${formErrors.location ? 'erp-input-error' : ''}`}
@@ -1364,7 +1364,7 @@ export const ProjectsView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Start Date *</label>
-                <input
+                <Input
                   type="date"
                   className={`erp-input ${formErrors.start_date ? 'erp-input-error' : ''}`}
                   value={newProject.start_date}
@@ -1380,7 +1380,7 @@ export const ProjectsView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">End Date *</label>
-                <input
+                <Input
                   type="date"
                   className={`erp-input ${formErrors.deadline_date ? 'erp-input-error' : ''}`}
                   value={newProject.deadline_date}
@@ -1425,8 +1425,7 @@ export const ProjectsView: React.FC = () => {
           <div className="erp-modal-body">
             <div className="erp-form-group">
               <label className="erp-form-label">Product Type</label>
-              <select
-                className="erp-select"
+              <AppSelect
                 value={newItem.product_type}
                 onChange={e => setNewItem({ ...newItem, product_type: e.target.value })}
               >
@@ -1435,13 +1434,13 @@ export const ProjectsView: React.FC = () => {
                 <option value="Sliding Balcony Door">Sliding Balcony Door</option>
                 <option value="Tempered Glass Partition">Tempered Glass Partition</option>
                 <option value="Commercial Entrance Pivot Door">Commercial Entrance Pivot Door</option>
-              </select>
+              </AppSelect>
             </div>
 
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Width (mm) *</label>
-                <input
+                <Input
                   type="number"
                   placeholder="Width (mm)"
                   className={`erp-input ${formErrors.width_mm ? 'erp-input-error' : ''}`}
@@ -1453,7 +1452,7 @@ export const ProjectsView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Height (mm) *</label>
-                <input
+                <Input
                   type="number"
                   placeholder="Height (mm)"
                   className={`erp-input ${formErrors.height_mm ? 'erp-input-error' : ''}`}
@@ -1467,7 +1466,7 @@ export const ProjectsView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Quantity *</label>
-                <input
+                <Input
                   type="number"
                   placeholder="Quantity"
                   className={`erp-input ${formErrors.quantity ? 'erp-input-error' : ''}`}
@@ -1479,7 +1478,7 @@ export const ProjectsView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Frame Color Finish</label>
-                <input
+                <Input
                   type="text"
                   placeholder="Frame Color Finish"
                   className="erp-input"
@@ -1491,7 +1490,7 @@ export const ProjectsView: React.FC = () => {
 
             <div className="erp-form-group">
               <label className="erp-form-label">Glass Specification</label>
-              <input
+              <Input
                 type="text"
                 placeholder="Glass Specification"
                 className="erp-input"
@@ -1552,7 +1551,7 @@ export const ProjectsView: React.FC = () => {
                   <div className="erp-form-row">
                     <div className="erp-form-group">
                       <label className="erp-form-label">Consumed ({req.material_unit})</label>
-                      <input
+                      <Input
                         type="number"
                         step="0.01"
                         placeholder="Consumed Quantity"
@@ -1569,7 +1568,7 @@ export const ProjectsView: React.FC = () => {
 
                     <div className="erp-form-group">
                       <label className="erp-form-label">Scrap/Wastage ({req.material_unit})</label>
-                      <input
+                      <Input
                         type="number"
                         step="0.01"
                         placeholder="Scrap or Wastage Quantity"
@@ -1622,8 +1621,7 @@ export const ProjectsView: React.FC = () => {
 
             <div className="erp-form-group">
               <label className="erp-form-label">Select Supplier *</label>
-              <select
-                className="erp-select"
+              <AppSelect
                 value={selectedSupplierId}
                 onChange={e => setSelectedSupplierId(Number(e.target.value))}
               >
@@ -1634,7 +1632,7 @@ export const ProjectsView: React.FC = () => {
                     <option key={s.id} value={s.id}>{s.name} ({s.supplier_type})</option>
                   ))
                 )}
-              </select>
+              </AppSelect>
             </div>
           </div>
 
@@ -1670,7 +1668,7 @@ export const ProjectsView: React.FC = () => {
           <div className="erp-modal-body">
             <div className="erp-form-group">
               <label className="erp-form-label">Project Name *</label>
-              <input
+              <Input
                 type="text"
                 placeholder="Project Name"
                 className={`erp-input ${editFormErrors.project_name ? 'erp-input-error' : ''}`}
@@ -1689,7 +1687,7 @@ export const ProjectsView: React.FC = () => {
 
             <div className="erp-form-group">
               <label className="erp-form-label">Site Location *</label>
-              <input
+              <Input
                 type="text"
                 placeholder="Site Location"
                 className={`erp-input ${editFormErrors.location ? 'erp-input-error' : ''}`}
@@ -1709,7 +1707,7 @@ export const ProjectsView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Start Date *</label>
-                <input
+                <Input
                   type="date"
                   className={`erp-input ${editFormErrors.start_date ? 'erp-input-error' : ''}`}
                   value={editFormData.start_date}
@@ -1727,7 +1725,7 @@ export const ProjectsView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">End Date *</label>
-                <input
+                <Input
                   type="date"
                   className={`erp-input ${editFormErrors.deadline_date ? 'erp-input-error' : ''}`}
                   value={editFormData.deadline_date}
@@ -1746,8 +1744,7 @@ export const ProjectsView: React.FC = () => {
 
             <div className="erp-form-group">
               <label className="erp-form-label">Status</label>
-              <select
-                className="erp-select"
+              <AppSelect
                 value={editFormData.status || 'Starting'}
                 onChange={e => setEditFormData({ ...editFormData, status: e.target.value as ProjectStatus })}
               >
@@ -1757,7 +1754,7 @@ export const ProjectsView: React.FC = () => {
                 <option value="Cancelled">Cancelled</option>
                 <option value="Starting">Starting</option>
                 <option value="Accepted">Accepted</option>
-              </select>
+              </AppSelect>
             </div>
 
           </div>
@@ -1817,8 +1814,7 @@ export const ProjectsView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">New Status *</label>
-                <select
-                  className="erp-select"
+                <AppSelect
                   value={statusModalValue}
                   onChange={e => setStatusModalValue(e.target.value as ProjectStatus)}
                 >
@@ -1828,7 +1824,7 @@ export const ProjectsView: React.FC = () => {
                   <option value="Cancelled">Cancelled</option>
                   <option value="Starting">Starting</option>
                   <option value="Accepted">Accepted</option>
-                </select>
+                </AppSelect>
               </div>
 
               {statusModalValue === 'Cancelled' && (

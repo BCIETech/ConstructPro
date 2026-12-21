@@ -7,6 +7,8 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { fmtDate, fmtMoney } from '../../../models/salesPhase1';
 import type { SalesOrder } from '../../../models/salesPhase1';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
 export const SalesOrdersView: React.FC = () => {
   const { role, currentUser } = useAuth();
   const navigate = useNavigate();
@@ -52,7 +54,7 @@ export const SalesOrdersView: React.FC = () => {
         <div style={{ display: 'flex', gap: '10px', padding: '12px', borderBottom: '1px solid var(--erp-border)', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', flex: 1, minWidth: '200px', maxWidth: '360px' }}>
             <Search size={15} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--erp-text-light)' }} />
-            <input
+            <Input
               className="erp-input"
               style={{ paddingLeft: '32px' }}
               placeholder="Search sales order..."
@@ -60,7 +62,7 @@ export const SalesOrdersView: React.FC = () => {
               onChange={e => setSearch(e.target.value)}
             />
           </div>
-          <select
+          <AppSelect
             className="erp-input"
             style={{ maxWidth: '220px' }}
             value={statusFilter}
@@ -81,7 +83,7 @@ export const SalesOrdersView: React.FC = () => {
                 {s}
               </option>
             ))}
-          </select>
+          </AppSelect>
         </div>
 
         <div style={{ overflowX: 'auto' }}>

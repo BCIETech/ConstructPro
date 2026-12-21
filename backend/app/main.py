@@ -88,17 +88,20 @@ def init_db(retries: int = 10, delay: int = 2):
                     if user_count == 0:
                         default_users = [
                             ("owner", "Mr. Saravuth", "Owner", 0.0),
-                            ("mgr", "Sokha", "Sales Manager", 0.0),
                             ("Rotha", "Rotha", "Sales", 15000.0),
-                            ("acc", "Dalin", "Accountant", 0.0),
-                            ("pm", "Bunthon", "Production", 0.0),
+                            ("pm", "Bunthon", "Project Manager", 0.0),
                         ]
                         for uname, fname, role, quota in default_users:
                             conn.execute(
                                 text("INSERT INTO app_users (username, full_name, role, monthly_quota, is_active, created_at) VALUES (:u, :f, :r, :q, TRUE, CURRENT_TIMESTAMP)"),
                                 {"u": uname, "f": fname, "r": role, "q": quota}
                             )
-                        logger.info("Default Phase 1 role accounts initialized (5 accounts).")
+                        logger.info("Default Phase 1 role accounts initialized (3 accounts).")
+
+                if "app_users" in table_names:
+                    # Existing databases: rename Production role, retire removed roles (kept inactive, not deleted, for history)
+                    conn.execute(text("UPDATE app_users SET role = 'Project Manager' WHERE role = 'Production'"))
+                    conn.execute(text("UPDATE app_users SET is_active = FALSE WHERE role IN ('Sales Manager', 'Accountant')"))
 
                 if "catalog_items" in table_names:
                     item_count = conn.execute(text("SELECT count(*) FROM catalog_items")).scalar()

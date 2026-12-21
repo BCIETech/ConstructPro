@@ -12,6 +12,8 @@ import { addDaysYmd, fmtDate, fmtMoney, todayYmd } from '../../../models/salesPh
 import type { SalesQuotation } from '../../../models/salesPhase1';
 import type { PaymentTerm } from '../../../models/types';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
 export const QuotationDetailView: React.FC = () => {
   const { quotationId } = useParams({ strict: false }) as { quotationId: string };
   const navigate = useNavigate();
@@ -370,13 +372,13 @@ export const QuotationDetailView: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>Reason (for win/loss analysis)</label>
-            <select className="erp-input" value={rejectReason} onChange={e => setRejectReason(e.target.value)}>
+            <AppSelect className="erp-input" value={rejectReason} onChange={e => setRejectReason(e.target.value)}>
               <option>Price too high</option>
               <option>Chose competitor</option>
               <option>Project postponed</option>
               <option>No response from customer</option>
               <option>Other</option>
-            </select>
+            </AppSelect>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
             <button type="button" className="erp-btn" onClick={() => setRejectOpen(false)}>
@@ -427,7 +429,7 @@ export const QuotationDetailView: React.FC = () => {
           )}
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Requested delivery date</label>
-            <input className="erp-input" type="date" value={reqDelivDate} onChange={e => setReqDelivDate(e.target.value)} />
+            <Input className="erp-input" type="date" value={reqDelivDate} onChange={e => setReqDelivDate(e.target.value)} />
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
             <button type="button" className="erp-btn" onClick={() => setConvertOpen(false)}>

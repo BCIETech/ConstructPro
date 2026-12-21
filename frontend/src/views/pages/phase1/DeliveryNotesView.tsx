@@ -7,6 +7,8 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { fmtDate } from '../../../models/salesPhase1';
 import type { DeliveryNote } from '../../../models/salesPhase1';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
 export const DeliveryNotesView: React.FC = () => {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
@@ -52,7 +54,7 @@ export const DeliveryNotesView: React.FC = () => {
         <div style={{ display: 'flex', gap: '10px', padding: '12px', borderBottom: '1px solid var(--erp-border)', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', flex: 1, minWidth: '200px', maxWidth: '360px' }}>
             <Search size={15} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--erp-text-light)' }} />
-            <input
+            <Input
               className="erp-input"
               style={{ paddingLeft: '32px' }}
               placeholder="Search delivery note..."
@@ -60,7 +62,7 @@ export const DeliveryNotesView: React.FC = () => {
               onChange={e => setSearch(e.target.value)}
             />
           </div>
-          <select
+          <AppSelect
             className="erp-input"
             style={{ maxWidth: '200px' }}
             value={statusFilter}
@@ -72,7 +74,7 @@ export const DeliveryNotesView: React.FC = () => {
                 {s}
               </option>
             ))}
-          </select>
+          </AppSelect>
         </div>
 
         <div style={{ overflowX: 'auto' }}>

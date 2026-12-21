@@ -11,6 +11,9 @@ import { fmtDate, fmtMoney, todayYmd } from '../../../models/salesPhase1';
 import type { SalesInvoice } from '../../../models/salesPhase1';
 import type { CompanyProfile } from '../../../models/types';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 export const InvoiceDetailView: React.FC = () => {
   const { invoiceId } = useParams({ strict: false }) as { invoiceId: string };
   const navigate = useNavigate();
@@ -294,7 +297,7 @@ export const InvoiceDetailView: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Amount ($) *</label>
-              <input
+              <Input
                 className="erp-input"
                 type="number"
                 step="0.01"
@@ -307,21 +310,21 @@ export const InvoiceDetailView: React.FC = () => {
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Payment date</label>
-              <input className="erp-input" type="date" value={payDate} onChange={e => setPayDate(e.target.value)} />
+              <Input className="erp-input" type="date" value={payDate} onChange={e => setPayDate(e.target.value)} />
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Method</label>
-              <select className="erp-input" value={payMethod} onChange={e => setPayMethod(e.target.value)}>
+              <AppSelect className="erp-input" value={payMethod} onChange={e => setPayMethod(e.target.value)}>
                 <option>ABA Bank</option>
                 <option>ACLEDA Bank</option>
                 <option>Cash</option>
                 <option>Wing</option>
                 <option>Cheque</option>
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Reference / transaction no.</label>
-              <input className="erp-input" value={payRef} onChange={e => setPayRef(e.target.value)} />
+              <Input className="erp-input" value={payRef} onChange={e => setPayRef(e.target.value)} />
             </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
@@ -338,7 +341,7 @@ export const InvoiceDetailView: React.FC = () => {
       {/* Reminder Modal */}
       <Modal isOpen={remindOpen} onClose={() => setRemindOpen(false)} title="Payment reminder (Telegram / SMS / Email)" maxWidth="540px">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <textarea
+          <Textarea
             className="erp-input"
             rows={10}
             style={{ width: '100%', resize: 'vertical' }}

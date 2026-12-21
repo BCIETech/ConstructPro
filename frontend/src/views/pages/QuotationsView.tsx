@@ -6,6 +6,9 @@ import { Modal } from '../components/Modal';
 import { exportQuotationToPDF } from '../../utils/exportTemplate';
 import type { QuotationFormData } from '../../models/types';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 export const QuotationsView: React.FC = () => {
   const {
     quotations,
@@ -88,7 +91,7 @@ export const QuotationsView: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <div className="erp-input-group">
             <Search className="erp-input-icon" />
-            <input
+            <Input
               type="text"
               placeholder="Search quotation # or customer..."
               className="erp-input erp-input-with-icon"
@@ -98,8 +101,7 @@ export const QuotationsView: React.FC = () => {
             />
           </div>
 
-          <select
-            className="erp-select"
+          <AppSelect
             value={statusFilter}
             onChange={e => setStatusFilter(e.target.value)}
           >
@@ -108,7 +110,7 @@ export const QuotationsView: React.FC = () => {
             <option value="Sent">Sent</option>
             <option value="Approved">Approved</option>
             <option value="Rejected">Rejected</option>
-          </select>
+          </AppSelect>
         </div>
 
         <button
@@ -215,7 +217,7 @@ export const QuotationsView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Quotation Number *</label>
-                <input
+                <Input
                   type="text"
                   placeholder="Quotation Number"
                   className={`erp-input ${formErrors.quotation_number ? 'erp-input-error' : ''}`}
@@ -229,8 +231,8 @@ export const QuotationsView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Customer *</label>
-                <select
-                  className={`erp-select ${formErrors.customer_id ? 'erp-input-error' : ''}`}
+                <AppSelect
+                  className={`${formErrors.customer_id ? 'erp-input-error' : ''}`}
                   value={newQuote.customer_id || ''}
                   onChange={e => setNewQuote({ ...newQuote, customer_id: Number(e.target.value) })}
                 >
@@ -238,7 +240,7 @@ export const QuotationsView: React.FC = () => {
                   {customers.map(c => (
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
-                </select>
+                </AppSelect>
                 {formErrors.customer_id && (
                   <span className="erp-form-error">{formErrors.customer_id}</span>
                 )}
@@ -248,7 +250,7 @@ export const QuotationsView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Estimated Materials ($)</label>
-                <input
+                <Input
                   type="number"
                   placeholder="Material Cost"
                   className="erp-input"
@@ -259,7 +261,7 @@ export const QuotationsView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Labor & Fabrication ($)</label>
-                <input
+                <Input
                   type="number"
                   placeholder="Labor and Fabrication Cost"
                   className="erp-input"
@@ -272,7 +274,7 @@ export const QuotationsView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Transportation ($)</label>
-                <input
+                <Input
                   type="number"
                   placeholder="Transportation Cost"
                   className="erp-input"
@@ -283,7 +285,7 @@ export const QuotationsView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Site Installation ($)</label>
-                <input
+                <Input
                   type="number"
                   placeholder="Site Installation Cost"
                   className="erp-input"
@@ -296,7 +298,7 @@ export const QuotationsView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Discount Amount ($)</label>
-                <input
+                <Input
                   type="number"
                   placeholder="Discount Amount"
                   className="erp-input"
@@ -307,7 +309,7 @@ export const QuotationsView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Tax Rate (%)</label>
-                <input
+                <Input
                   type="number"
                   placeholder="Tax Rate"
                   className="erp-input"
@@ -335,7 +337,7 @@ export const QuotationsView: React.FC = () => {
 
             <div className="erp-form-group">
               <label className="erp-form-label">Terms & Warranty Notes</label>
-              <textarea
+              <Textarea
                 className="erp-input"
                 style={{ height: '50px', padding: '6px' }}
                 placeholder="Terms and Warranty Notes"

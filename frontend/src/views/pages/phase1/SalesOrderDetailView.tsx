@@ -11,6 +11,8 @@ import { Modal } from '../../components/Modal';
 import { fmtDate, fmtMoney, todayYmd } from '../../../models/salesPhase1';
 import type { SalesOrder } from '../../../models/salesPhase1';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
 export const SalesOrderDetailView: React.FC = () => {
   const { orderId } = useParams({ strict: false }) as { orderId: string };
   const navigate = useNavigate();
@@ -424,7 +426,7 @@ export const SalesOrderDetailView: React.FC = () => {
                     <td style={{ textAlign: 'right' }}>{l.quantity}</td>
                     <td style={{ textAlign: 'right' }}>{l.delivered_qty || 0}</td>
                     <td style={{ textAlign: 'right' }}>
-                      <input
+                      <Input
                         className="erp-input"
                         type="number"
                         min={0}
@@ -449,23 +451,23 @@ export const SalesOrderDetailView: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Delivery date</label>
-              <input className="erp-input" type="date" value={dnDate} onChange={e => setDnDate(e.target.value)} />
+              <Input className="erp-input" type="date" value={dnDate} onChange={e => setDnDate(e.target.value)} />
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Driver</label>
-              <select className="erp-input" value={dnDriver} onChange={e => setDnDriver(e.target.value)}>
+              <AppSelect className="erp-input" value={dnDriver} onChange={e => setDnDriver(e.target.value)}>
                 <option>Vannak</option>
                 <option>Pisey</option>
                 <option>Customer pick-up</option>
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Vehicle</label>
-              <select className="erp-input" value={dnVehicle} onChange={e => setDnVehicle(e.target.value)}>
+              <AppSelect className="erp-input" value={dnVehicle} onChange={e => setDnVehicle(e.target.value)}>
                 <option>2BA-4521</option>
                 <option>2AT-1180</option>
                 <option>–</option>
-              </select>
+              </AppSelect>
             </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>

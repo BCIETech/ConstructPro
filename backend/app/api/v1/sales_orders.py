@@ -196,7 +196,7 @@ def list_sales_orders(
         query = query.filter(SalesOrder.salesperson == current_user.username)
     orders = query.order_by(SalesOrder.id.desc()).all()
 
-    hide_prices = current_user.role == "Production"
+    hide_prices = current_user.role == "Project Manager"
     q_low = (search or "").strip().lower()
     out = []
     for o in orders:
@@ -267,6 +267,6 @@ def advance_production_stage(
     db.commit()
     db.refresh(so)
     return {
-        "order": serialize_sales_order(db, so, hide_prices=(current_user.role == "Production")),
+        "order": serialize_sales_order(db, so, hide_prices=(current_user.role == "Project Manager")),
         "generated_invoices": generated_invoices,
     }

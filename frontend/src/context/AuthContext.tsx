@@ -27,20 +27,6 @@ export const ROLE_META: Record<UserRole, RoleMeta> = {
       '/settings',
     ],
   },
-  'Sales Manager': {
-    home: '/dashboard',
-    color: '#0e7ac4',
-    info: 'Whole sales team – no payment entry or settings',
-    allowedPrefixes: [
-      '/dashboard',
-      '/target',
-      '/customers',
-      '/quotations',
-      '/orders',
-      '/production',
-      '/invoices',
-    ],
-  },
   Sales: {
     home: '/dashboard',
     color: '#16a34a',
@@ -55,20 +41,7 @@ export const ROLE_META: Record<UserRole, RoleMeta> = {
       '/invoices',
     ],
   },
-  Accountant: {
-    home: '/dashboard',
-    color: '#d97706',
-    info: 'Invoices and payments – no quotations or production',
-    allowedPrefixes: [
-      '/dashboard',
-      '/invoices',
-      '/payments',
-      '/customers',
-      '/orders',
-      '/settings/payment-terms',
-    ],
-  },
-  Production: {
+  'Project Manager': {
     home: '/production',
     color: '#dc2626',
     info: 'Workshop status & delivery only – no prices',
@@ -77,16 +50,16 @@ export const ROLE_META: Record<UserRole, RoleMeta> = {
 };
 
 const PERM_MAP: Record<string, UserRole[]> = {
-  manage_quotes: ['Owner', 'Sales Manager', 'Sales'],
-  manage_customers: ['Owner', 'Sales Manager', 'Sales'],
-  manage_production: ['Owner', 'Production'],
-  manage_deliveries: ['Owner', 'Production'],
-  record_payment: ['Owner', 'Accountant'],
-  send_reminder: ['Owner', 'Sales Manager', 'Sales', 'Accountant'],
-  export_invoices: ['Owner', 'Sales Manager', 'Accountant'],
+  manage_quotes: ['Owner', 'Sales'],
+  manage_customers: ['Owner', 'Sales'],
+  manage_production: ['Owner', 'Project Manager'],
+  manage_deliveries: ['Owner', 'Project Manager'],
+  record_payment: ['Owner'],
+  send_reminder: ['Owner', 'Sales'],
+  export_invoices: ['Owner'],
   manage_settings: ['Owner'],
   manage_quotas: ['Owner'],
-  view_prices: ['Owner', 'Sales Manager', 'Sales', 'Accountant'],
+  view_prices: ['Owner', 'Sales'],
 };
 
 interface AuthContextValue {
