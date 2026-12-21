@@ -16,7 +16,6 @@ import { TargetQuotaView } from './views/pages/phase1/TargetQuotaView';
 import { Phase1CustomersView } from './views/pages/phase1/Phase1CustomersView';
 import { CustomerDetailView } from './views/pages/phase1/CustomerDetailView';
 import { Phase1QuotationsView } from './views/pages/phase1/Phase1QuotationsView';
-import { QuotationEditorView } from './views/pages/phase1/QuotationEditorView';
 import { QuotationDetailView } from './views/pages/phase1/QuotationDetailView';
 import { SalesOrdersView } from './views/pages/phase1/SalesOrdersView';
 import { SalesOrderDetailView } from './views/pages/phase1/SalesOrderDetailView';
@@ -109,22 +108,10 @@ const quotationsRoute = createRoute({
   component: Phase1QuotationsView,
 });
 
-const quotationNewRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/quotations/new',
-  component: QuotationEditorView,
-});
-
 const quotationDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/quotations/$quotationId',
   component: QuotationDetailView,
-});
-
-const quotationEditRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/quotations/$quotationId/edit',
-  component: QuotationEditorView,
 });
 
 const ordersRoute = createRoute({
@@ -200,9 +187,7 @@ const routeTree = rootRoute.addChildren([
   customersRoute,
   customerDetailRoute,
   quotationsRoute,
-  quotationNewRoute,
   quotationDetailRoute,
-  quotationEditRoute,
   ordersRoute,
   orderDetailRoute,
   productionRoute,

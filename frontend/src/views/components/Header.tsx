@@ -16,8 +16,6 @@ function getBreadcrumb(path: string, role: UserRole): { parent?: { label: string
   if (path.startsWith('/target')) return { title: role === 'Sales' ? 'Target' : 'Target & Quota' };
   if (path.startsWith('/customers/')) return { parent: { label: 'Customers', to: '/customers' }, title: 'Customer Profile' };
   if (path.startsWith('/customers')) return { title: 'Customers' };
-  if (path === '/quotations/new') return { parent: { label: 'Quotations', to: '/quotations' }, title: 'New Quotation' };
-  if (/^\/quotations\/\d+\/edit/.test(path)) return { parent: { label: 'Quotations', to: '/quotations' }, title: 'Edit Quotation' };
   if (path.startsWith('/quotations/')) return { parent: { label: 'Quotations', to: '/quotations' }, title: 'Quotation' };
   if (path.startsWith('/quotations')) return { title: 'Quotations' };
   if (path.startsWith('/orders/')) return { parent: { label: 'Sales Orders', to: '/orders' }, title: 'Sales Order' };
