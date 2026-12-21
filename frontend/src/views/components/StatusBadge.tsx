@@ -1,4 +1,5 @@
 import React from 'react';
+import { Badge } from '@/components/ui/badge';
 
 interface StatusBadgeProps {
   status: string;
@@ -86,5 +87,6 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, style, classNa
       badgeClass = 'erp-badge-draft';
   }
 
-  return <span className={`erp-badge ${badgeClass} ${className}`.trim()} style={style}>{status}</span>;
+  const variant = ({ draft: 'default', quotation: 'blue' } as Record<string, string>)[badgeClass.slice(10)] ?? badgeClass.slice(10);
+  return <Badge variant={variant as 'default'} className={className} style={style}>{status}</Badge>;
 };

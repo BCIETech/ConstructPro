@@ -7,6 +7,8 @@ import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { fmtDate, fmtMoney } from '../../../models/salesPhase1';
 import type { SalesPayment } from '../../../models/salesPhase1';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
 export const PaymentsView: React.FC = () => {
   const { currentUser } = useAuth();
   const [payments, setPayments] = useState<SalesPayment[]>([]);
@@ -43,16 +45,13 @@ export const PaymentsView: React.FC = () => {
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
       <div style={{ marginBottom: '16px' }}>
         <h1 style={{ fontSize: '21px', fontWeight: 700 }}>Payments &amp; Receipts</h1>
-        <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-          Every payment is linked to an invoice and updates the customer payment rating.
-        </p>
       </div>
 
       <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden' }}>
         <div style={{ display: 'flex', gap: '10px', padding: '12px', borderBottom: '1px solid var(--erp-border)', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', flex: 1, minWidth: '200px', maxWidth: '360px' }}>
             <Search size={15} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--erp-text-light)' }} />
-            <input
+            <Input
               className="erp-input"
               style={{ paddingLeft: '32px' }}
               placeholder="Search receipt or invoice..."
@@ -60,7 +59,7 @@ export const PaymentsView: React.FC = () => {
               onChange={e => setSearch(e.target.value)}
             />
           </div>
-          <select
+          <AppSelect
             className="erp-input"
             style={{ maxWidth: '200px' }}
             value={methodFilter}
@@ -72,7 +71,7 @@ export const PaymentsView: React.FC = () => {
                 {m}
               </option>
             ))}
-          </select>
+          </AppSelect>
         </div>
 
         <div style={{ overflowX: 'auto' }}>

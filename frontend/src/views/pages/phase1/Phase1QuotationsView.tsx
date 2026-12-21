@@ -7,8 +7,10 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { fmtDate, fmtMoney } from '../../../models/salesPhase1';
 import type { SalesQuotation } from '../../../models/salesPhase1';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
 export const Phase1QuotationsView: React.FC = () => {
-  const { role, currentUser, can } = useAuth();
+  const { currentUser, can } = useAuth();
   const navigate = useNavigate();
   const [quotes, setQuotes] = useState<SalesQuotation[]>([]);
   const [search, setSearch] = useState('');
@@ -43,10 +45,7 @@ export const Phase1QuotationsView: React.FC = () => {
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
         <div>
-          <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{role === 'Sales' ? 'My Quotations' : 'Quotations'}</h1>
-          <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-            Price by m², linear meter or set – print bilingual quotation for the customer.
-          </p>
+          <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{'Quotations'}</h1>
         </div>
         {can('manage_quotes') && (
           <button type="button" className="erp-btn erp-btn-primary" onClick={() => navigate({ to: '/quotations/new' })}>
@@ -59,7 +58,7 @@ export const Phase1QuotationsView: React.FC = () => {
         <div style={{ display: 'flex', gap: '10px', padding: '12px', borderBottom: '1px solid var(--erp-border)', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', flex: 1, minWidth: '200px', maxWidth: '360px' }}>
             <Search size={15} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--erp-text-light)' }} />
-            <input
+            <Input
               className="erp-input"
               style={{ paddingLeft: '32px' }}
               placeholder="Search quotation..."
@@ -67,7 +66,7 @@ export const Phase1QuotationsView: React.FC = () => {
               onChange={e => setSearch(e.target.value)}
             />
           </div>
-          <select
+          <AppSelect
             className="erp-input"
             style={{ maxWidth: '200px' }}
             value={statusFilter}
@@ -79,7 +78,7 @@ export const Phase1QuotationsView: React.FC = () => {
                 {s}
               </option>
             ))}
-          </select>
+          </AppSelect>
         </div>
 
         <div style={{ overflowX: 'auto' }}>

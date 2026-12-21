@@ -25,6 +25,7 @@ class QuotaUpdateItem(BaseModel):
 
 class QuotaBatchUpdate(BaseModel):
     quotas: List[QuotaUpdateItem]
+    month: Optional[str] = Field(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")  # defaults to the current month
 
 
 class SalespersonScoreOut(BaseModel):
@@ -195,6 +196,7 @@ class QuotationRejectIn(BaseModel):
 class QuotationConvertIn(BaseModel):
     requested_delivery_date: Optional[str] = None
     override_payment_term_id: Optional[int] = None
+    customer_po_number: Optional[str] = None
 
 
 class MilestoneScheduleItem(BaseModel):
@@ -241,6 +243,8 @@ class QuotationPhase1Out(BaseModel):
     rejection_reason: Optional[str] = None
     sales_order_id: Optional[int] = None
     sales_order_number: Optional[str] = None
+    days_to_expiry: Optional[int] = None  # None once approved/converted/rejected
+    expiring_soon: bool = False
     lines: List[DocumentLineOut] = []
     schedule: List[MilestoneScheduleItem] = []
 
@@ -268,7 +272,15 @@ class SalesOrderOut(BaseModel):
     vat_enabled: bool = False
     stage: str
     status: str
+    customer_po_number: Optional[str] = None
+    revision: int = 0
+    cancel_reason: Optional[str] = None
     deposit_paid: bool
+    deposit_confirmed: bool = False
+    deposit_confirmed_by: Optional[str] = None
+    deposit_confirm_note: Optional[str] = None
+    deposit_confirm_allowed: bool = False  # may the current user release the deposit gate now
+    deposit_confirm_hint: str = ""
     delivery_pct: int
     prod_start_date: Optional[str] = None
     ready_date: Optional[str] = None
@@ -285,6 +297,35 @@ class SalesOrderOut(BaseModel):
     schedule: List[MilestoneScheduleItem] = []
     delivery_notes: List[dict] = []
     invoices: List[dict] = []
+
+
+class DepositConfirmIn(BaseModel):
+    note: str = Field("", max_length=255)
+
+
+class ReasonIn(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=255)
+
+
+class AmendLineIn(DocumentLineIn):
+    id: Optional[int] = None  # existing line id; omit for a new line
+
+
+class SalesOrderAmendIn(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=255)
+    lines: List[AmendLineIn] = Field(..., min_length=1)
+    discount_percent: Optional[float] = Field(default=None, ge=0, le=100)
+    vat_enabled: Optional[bool] = None
+    requested_delivery_date: Optional[str] = None
+    customer_po_number: Optional[str] = None
+    site_address: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class CustomerActivityIn(BaseModel):
+    kind: str = "Note"
+    note: str = Field(..., min_length=1)
+    follow_up_date: Optional[str] = None
 
 
 # --- Delivery Notes ---
@@ -398,4 +439,24 @@ class InvoiceOut(BaseModel):
     balance: float
     status: str
     days_overdue: int
+    customer_po_number: Optional[str] = None
+    voided: bool = False
+    void_reason: Optional[str] = None
     payments: List[PaymentOut] = []
+
+
+class TargetHistoryPerson(BaseModel):
+    username: str
+    full_name: str
+    quota: float
+    achieved: float
+
+
+class TargetHistoryMonth(BaseModel):
+    month: str
+    month_label: str
+    is_current: bool = False
+    team_target: float
+    achieved: float
+    pct: int
+    people: List[TargetHistoryPerson]

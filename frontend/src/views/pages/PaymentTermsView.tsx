@@ -11,6 +11,8 @@ import { api } from '../../controllers/apiClient';
 import { Modal } from '../components/Modal';
 import type { PaymentTerm, PaymentTermFormData, PaymentTermMilestone } from '../../models/types';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
 const TRIGGER_OPTIONS = [
   'Order confirmed',
   'Production started',
@@ -282,7 +284,7 @@ export const PaymentTermsView: React.FC = () => {
                       {term.name_kh && (
                         <div
                           style={{
-                            fontFamily: "'Kantumruy Pro', 'Siemreap', sans-serif",
+                            fontFamily: "'Kantumruy Pro Variable', 'Siemreap', sans-serif",
                             fontSize: '13px',
                             color: 'var(--erp-text-muted)',
                             marginTop: '2px',
@@ -378,7 +380,7 @@ export const PaymentTermsView: React.FC = () => {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
               <div className="erp-form-group">
                 <label className="erp-form-label">Term Name (English) *</label>
-                <input
+                <Input
                   type="text"
                   required
                   className={`erp-input ${termErrors.name_en ? 'error' : ''}`}
@@ -394,10 +396,10 @@ export const PaymentTermsView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Term Name (Khmer)</label>
-                <input
+                <Input
                   type="text"
                   className="erp-input"
-                  style={{ fontFamily: "'Kantumruy Pro', 'Siemreap', sans-serif" }}
+                  style={{ fontFamily: "'Kantumruy Pro Variable', 'Siemreap', sans-serif" }}
                   value={termForm.name_kh}
                   onChange={e => setTermForm(prev => ({ ...prev, name_kh: e.target.value }))}
                 />
@@ -441,7 +443,7 @@ export const PaymentTermsView: React.FC = () => {
                   {termForm.milestones.map((m, idx) => (
                     <tr key={idx}>
                       <td style={{ padding: '6px' }}>
-                        <input
+                        <Input
                           type="text"
                           required
                           className="erp-input"
@@ -451,8 +453,7 @@ export const PaymentTermsView: React.FC = () => {
                         />
                       </td>
                       <td style={{ padding: '6px' }}>
-                        <select
-                          className="erp-select"
+                        <AppSelect
                           style={{ height: '28px', fontSize: '12px' }}
                           value={m.trigger}
                           onChange={e => handleMilestoneChange(idx, 'trigger', e.target.value)}
@@ -462,10 +463,10 @@ export const PaymentTermsView: React.FC = () => {
                               {opt}
                             </option>
                           ))}
-                        </select>
+                        </AppSelect>
                       </td>
                       <td style={{ padding: '6px' }}>
-                        <input
+                        <Input
                           type="number"
                           step="1"
                           min="1"
@@ -478,8 +479,7 @@ export const PaymentTermsView: React.FC = () => {
                         />
                       </td>
                       <td style={{ padding: '6px' }}>
-                        <select
-                          className="erp-select"
+                        <AppSelect
                           style={{ height: '28px', fontSize: '12px' }}
                           value={m.due}
                           onChange={e => handleMilestoneChange(idx, 'due', e.target.value)}
@@ -489,7 +489,7 @@ export const PaymentTermsView: React.FC = () => {
                               {opt}
                             </option>
                           ))}
-                        </select>
+                        </AppSelect>
                       </td>
                       <td style={{ padding: '6px', textAlign: 'center' }}>
                         {termForm.milestones.length > 1 && (

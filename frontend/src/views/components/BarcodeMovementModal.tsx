@@ -14,6 +14,7 @@ import { Modal } from './Modal';
 import jsQR from 'jsqr';
 import type { Material } from '../../models/types';
 
+import { Input } from '@/components/ui/input';
 interface BarcodeMovementModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -328,7 +329,7 @@ export const BarcodeMovementModal: React.FC<BarcodeMovementModalProps> = ({
           <div style={{ display: 'flex', gap: '8px' }}>
             <div className="erp-input-group" style={{ flex: 1 }}>
               <ScanLine className="erp-input-icon" />
-              <input
+              <Input
                 ref={barcodeInputRef}
                 type="text"
                 placeholder="Barcode or Item Code"
@@ -488,7 +489,7 @@ export const BarcodeMovementModal: React.FC<BarcodeMovementModalProps> = ({
                   {movementMode === 'Stock In' ? 'Quantity to Add' : 'Quantity to Deduct'} *
                 </label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <input
+                  <Input
                     type="number"
                     min="1"
                     step="any"
@@ -550,7 +551,7 @@ export const BarcodeMovementModal: React.FC<BarcodeMovementModalProps> = ({
             {/* Reference Note */}
             <div style={{ marginTop: '12px' }}>
               <label className="erp-form-label">Reference / Note (Optional)</label>
-              <input
+              <Input
                 type="text"
                 placeholder="Reference Note"
                 className="erp-input"

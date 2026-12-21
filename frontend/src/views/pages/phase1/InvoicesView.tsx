@@ -8,6 +8,8 @@ import { PaymentRatingBadge } from '../../components/PaymentRatingBadge';
 import { fmtDate, fmtMoney } from '../../../models/salesPhase1';
 import type { SalesInvoice } from '../../../models/salesPhase1';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
 export const InvoicesView: React.FC = () => {
   const { role, currentUser, can } = useAuth();
   const navigate = useNavigate();
@@ -52,10 +54,7 @@ export const InvoicesView: React.FC = () => {
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
         <div>
-          <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{role === 'Sales' ? 'My Customers Invoices' : 'Invoices'}</h1>
-          <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-            Tracked from issue to payment, with due date and days overdue.
-          </p>
+          <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{role === 'Sales' ? 'Customers Invoices' : 'Invoices'}</h1>
         </div>
         {can('export_invoices') && (
           <button type="button" className="erp-btn" onClick={handleExport}>
@@ -68,7 +67,7 @@ export const InvoicesView: React.FC = () => {
         <div style={{ display: 'flex', gap: '10px', padding: '12px', borderBottom: '1px solid var(--erp-border)', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', flex: 1, minWidth: '200px', maxWidth: '360px' }}>
             <Search size={15} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--erp-text-light)' }} />
-            <input
+            <Input
               className="erp-input"
               style={{ paddingLeft: '32px' }}
               placeholder="Search invoice..."
@@ -76,7 +75,7 @@ export const InvoicesView: React.FC = () => {
               onChange={e => setSearch(e.target.value)}
             />
           </div>
-          <select
+          <AppSelect
             className="erp-input"
             style={{ maxWidth: '200px' }}
             value={statusFilter}
@@ -88,7 +87,7 @@ export const InvoicesView: React.FC = () => {
                 {s}
               </option>
             ))}
-          </select>
+          </AppSelect>
         </div>
 
         <div style={{ overflowX: 'auto' }}>

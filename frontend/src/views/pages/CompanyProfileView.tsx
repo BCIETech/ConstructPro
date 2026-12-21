@@ -8,6 +8,7 @@ import {
 import { api } from '../../controllers/apiClient';
 import type { CompanyProfile } from '../../models/types';
 
+import { Input } from '@/components/ui/input';
 export const CompanyProfileView: React.FC = () => {
   const [companyProfile, setCompanyProfile] = useState<CompanyProfile>({
     company_name_kh: 'ដេប៉ូ វឌ្ឍនា កញ្ចក់ និងអាលុយមីញ៉ូម',
@@ -190,10 +191,10 @@ export const CompanyProfileView: React.FC = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '14px' }}>
                   <div className="erp-form-group">
                     <label className="erp-form-label">Company name (Khmer)</label>
-                    <input
+                    <Input
                       type="text"
                       className="erp-input"
-                      style={{ fontFamily: "'Kantumruy Pro', 'Siemreap', sans-serif" }}
+                      style={{ fontFamily: "'Kantumruy Pro Variable', 'Siemreap', sans-serif" }}
                       value={companyProfile.company_name_kh}
                       onChange={e => setCompanyProfile(prev => ({ ...prev, company_name_kh: e.target.value }))}
                     />
@@ -201,7 +202,7 @@ export const CompanyProfileView: React.FC = () => {
 
                   <div className="erp-form-group">
                     <label className="erp-form-label">Company name (English)</label>
-                    <input
+                    <Input
                       type="text"
                       className="erp-input"
                       value={companyProfile.company_name_en}
@@ -211,7 +212,7 @@ export const CompanyProfileView: React.FC = () => {
 
                   <div className="erp-form-group" style={{ gridColumn: 'span 2' }}>
                     <label className="erp-form-label">Address</label>
-                    <input
+                    <Input
                       type="text"
                       className="erp-input"
                       value={companyProfile.address}
@@ -221,7 +222,7 @@ export const CompanyProfileView: React.FC = () => {
 
                   <div className="erp-form-group">
                     <label className="erp-form-label">Phone</label>
-                    <input
+                    <Input
                       type="text"
                       className="erp-input"
                       value={companyProfile.phone}
@@ -231,7 +232,7 @@ export const CompanyProfileView: React.FC = () => {
 
                   <div className="erp-form-group">
                     <label className="erp-form-label">Telegram</label>
-                    <input
+                    <Input
                       type="text"
                       className="erp-input"
                       value={companyProfile.telegram}
@@ -241,7 +242,7 @@ export const CompanyProfileView: React.FC = () => {
 
                   <div className="erp-form-group">
                     <label className="erp-form-label">VAT TIN</label>
-                    <input
+                    <Input
                       type="text"
                       className="erp-input"
                       value={companyProfile.vat_tin}
@@ -261,7 +262,7 @@ export const CompanyProfileView: React.FC = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '14px' }}>
                   <div className="erp-form-group">
                     <label className="erp-form-label">Bank</label>
-                    <input
+                    <Input
                       type="text"
                       className="erp-input"
                       value={companyProfile.bank_name}
@@ -271,7 +272,7 @@ export const CompanyProfileView: React.FC = () => {
 
                   <div className="erp-form-group">
                     <label className="erp-form-label">Account name</label>
-                    <input
+                    <Input
                       type="text"
                       className="erp-input"
                       value={companyProfile.account_name}
@@ -281,7 +282,7 @@ export const CompanyProfileView: React.FC = () => {
 
                   <div className="erp-form-group">
                     <label className="erp-form-label">Account number</label>
-                    <input
+                    <Input
                       type="text"
                       className="erp-input"
                       value={companyProfile.account_number}
@@ -301,7 +302,7 @@ export const CompanyProfileView: React.FC = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '12px' }}>
                   <div className="erp-form-group">
                     <label className="erp-form-label">Quotation</label>
-                    <input
+                    <Input
                       type="text"
                       className="erp-input"
                       value={companyProfile.doc_numbering_quotation}
@@ -311,7 +312,7 @@ export const CompanyProfileView: React.FC = () => {
 
                   <div className="erp-form-group">
                     <label className="erp-form-label">Sales order</label>
-                    <input
+                    <Input
                       type="text"
                       className="erp-input"
                       value={companyProfile.doc_numbering_sales_order}
@@ -321,7 +322,7 @@ export const CompanyProfileView: React.FC = () => {
 
                   <div className="erp-form-group">
                     <label className="erp-form-label">Delivery note</label>
-                    <input
+                    <Input
                       type="text"
                       className="erp-input"
                       value={companyProfile.doc_numbering_delivery_note}
@@ -331,7 +332,7 @@ export const CompanyProfileView: React.FC = () => {
 
                   <div className="erp-form-group">
                     <label className="erp-form-label">Invoice</label>
-                    <input
+                    <Input
                       type="text"
                       className="erp-input"
                       value={companyProfile.doc_numbering_invoice}
@@ -341,7 +342,7 @@ export const CompanyProfileView: React.FC = () => {
 
                   <div className="erp-form-group">
                     <label className="erp-form-label">Receipt</label>
-                    <input
+                    <Input
                       type="text"
                       className="erp-input"
                       value={companyProfile.doc_numbering_receipt}

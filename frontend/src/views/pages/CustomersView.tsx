@@ -4,6 +4,8 @@ import { useCustomersController } from '../../controllers/useCustomersController
 import { Modal } from '../components/Modal';
 import type { CustomerFormData } from '../../models/types';
 
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 export const CustomersView: React.FC = () => {
   const {
     customers,
@@ -58,7 +60,7 @@ export const CustomersView: React.FC = () => {
       <div className="erp-action-bar">
         <div className="erp-input-group">
           <Search className="erp-input-icon" />
-          <input
+          <Input
             type="text"
             placeholder="Search customer, company or phone..."
             className="erp-input erp-input-with-icon"
@@ -140,7 +142,7 @@ export const CustomersView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Customer / Contact Name *</label>
-                <input
+                <Input
                   type="text"
                   placeholder="Customer or Contact Name"
                   className={`erp-input ${formErrors.name ? 'erp-input-error' : ''}`}
@@ -152,7 +154,7 @@ export const CustomersView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Company / Developer</label>
-                <input
+                <Input
                   type="text"
                   placeholder="Company or Developer"
                   className="erp-input"
@@ -165,7 +167,7 @@ export const CustomersView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Phone Number</label>
-                <input
+                <Input
                   type="text"
                   placeholder="Phone Number"
                   className="erp-input"
@@ -176,7 +178,7 @@ export const CustomersView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Email Address</label>
-                <input
+                <Input
                   type="email"
                   placeholder="Email Address"
                   className="erp-input"
@@ -188,7 +190,7 @@ export const CustomersView: React.FC = () => {
 
             <div className="erp-form-group">
               <label className="erp-form-label">Site Delivery / Billing Address</label>
-              <input
+              <Input
                 type="text"
                 placeholder="Delivery or Billing Address"
                 className="erp-input"
@@ -199,7 +201,7 @@ export const CustomersView: React.FC = () => {
 
             <div className="erp-form-group">
               <label className="erp-form-label">Customer Preferences / Notes</label>
-              <textarea
+              <Textarea
                 className="erp-input"
                 style={{ height: '50px', padding: '6px' }}
                 placeholder="Customer Preferences or Notes"

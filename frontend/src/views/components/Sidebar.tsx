@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import {
   LayoutDashboard,
@@ -12,8 +12,11 @@ import {
   CreditCard,
   Settings,
   Building2,
+  ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 import type { UserRole } from '../../models/salesPhase1';
 
 interface SidebarProps {
@@ -75,13 +78,13 @@ function getNavGroups(role: UserRole): NavGroup[] {
     ];
   }
 
-  if (role === 'Sales Manager') {
+  if (role === 'Sales') {
     return [
       {
-        label: 'Overview',
+        label: 'Work',
         items: [
-          { to: '/dashboard', label: 'Team Dashboard', icon: <LayoutDashboard className="erp-nav-item-icon" /> },
-          { to: '/target', label: 'Target & Quota', icon: <BarChart3 className="erp-nav-item-icon" /> },
+          { to: '/dashboard', label: 'Report', icon: <LayoutDashboard className="erp-nav-item-icon" /> },
+          { to: '/target', label: 'Target', icon: <BarChart3 className="erp-nav-item-icon" /> },
         ],
       },
       {
@@ -95,67 +98,14 @@ function getNavGroups(role: UserRole): NavGroup[] {
       {
         label: 'Follow-up',
         items: [
-          { to: '/production', label: 'Production Status', icon: <Package className="erp-nav-item-icon" />, badgeKey: 'production' },
-          { to: '/invoices', label: 'Invoices', icon: <Receipt className="erp-nav-item-icon" />, badgeKey: 'invoices', badgeRed: true },
+          { to: '/production', label: 'Orders Status', icon: <Package className="erp-nav-item-icon" />, badgeKey: 'production' },
+          { to: '/invoices', label: 'Customers Invoices', icon: <Receipt className="erp-nav-item-icon" />, badgeKey: 'invoices', badgeRed: true },
         ],
       },
     ];
   }
 
-  if (role === 'Sales') {
-    return [
-      {
-        label: 'My Work',
-        items: [
-          { to: '/dashboard', label: 'My Day', icon: <LayoutDashboard className="erp-nav-item-icon" /> },
-          { to: '/target', label: 'My Target', icon: <BarChart3 className="erp-nav-item-icon" /> },
-        ],
-      },
-      {
-        label: 'Sales',
-        items: [
-          { to: '/customers', label: 'My Customers', icon: <Users className="erp-nav-item-icon" /> },
-          { to: '/quotations', label: 'My Quotations', icon: <FileText className="erp-nav-item-icon" />, badgeKey: 'quotes' },
-          { to: '/orders', label: 'My Sales Orders', icon: <ShoppingBag className="erp-nav-item-icon" /> },
-        ],
-      },
-      {
-        label: 'Follow-up',
-        items: [
-          { to: '/production', label: 'My Orders Status', icon: <Package className="erp-nav-item-icon" />, badgeKey: 'production' },
-          { to: '/invoices', label: 'My Customers Invoices', icon: <Receipt className="erp-nav-item-icon" />, badgeKey: 'invoices', badgeRed: true },
-        ],
-      },
-    ];
-  }
-
-  if (role === 'Accountant') {
-    return [
-      {
-        label: 'Overview',
-        items: [
-          { to: '/dashboard', label: 'Collection', icon: <LayoutDashboard className="erp-nav-item-icon" /> },
-        ],
-      },
-      {
-        label: 'Billing',
-        items: [
-          { to: '/invoices', label: 'Invoices', icon: <Receipt className="erp-nav-item-icon" />, badgeKey: 'invoices', badgeRed: true },
-          { to: '/payments', label: 'Payments & Receipts', icon: <CreditCard className="erp-nav-item-icon" /> },
-        ],
-      },
-      {
-        label: 'Reference',
-        items: [
-          { to: '/customers', label: 'Customers', icon: <Users className="erp-nav-item-icon" /> },
-          { to: '/orders', label: 'Sales Orders', icon: <ShoppingBag className="erp-nav-item-icon" /> },
-          { to: '/settings/payment-terms', label: 'Payment Terms', icon: <Settings className="erp-nav-item-icon" /> },
-        ],
-      },
-    ];
-  }
-
-  // Production
+  // Project Manager
   return [
     {
       label: 'Workshop',
@@ -170,72 +120,81 @@ function getNavGroups(role: UserRole): NavGroup[] {
 export const Sidebar: React.FC<SidebarProps> = ({ currentPath }) => {
   const { currentUser, role, roleMeta, navCounts } = useAuth();
   const groups = getNavGroups(role);
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const initials = (currentUser?.full_name || role)
+    .split(' ')
+    .map(w => w[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
-    <aside className="erp-sidebar">
-      <div className="erp-brand-header">
-        <div className="erp-brand-logo" style={{ backgroundColor: roleMeta.color }}>
-          <Building2 size={16} />
-        </div>
-        <div style={{ minWidth: 0 }}>
-          <div className="erp-brand-title" style={{ lineHeight: 1.2 }}>
-            Depo Wattana
-          </div>
-          <div
-            className="erp-nav-text"
-            style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 400, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-          >
-            {currentUser ? `${currentUser.full_name} · ${role}` : 'Sales App · Phase 1'}
-          </div>
-        </div>
+    <aside className="flex w-[260px] shrink-0 flex-col bg-[#ee3928] text-white max-md:w-[68px]">
+      {/* Brand */}
+      <div className="flex items-center justify-center px-5 pt-6 pb-5 max-md:px-0">
+        <img src="/logo.png" alt="Home Services" className="size-24 rounded-[18px] object-cover max-md:size-10 max-md:rounded-[12px]" />
       </div>
 
-      <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', paddingBottom: '16px' }}>
-        {groups.map(group => (
-          <React.Fragment key={group.label}>
-            <div className="erp-nav-section-label" style={{ padding: '12px 16px 4px', margin: 0 }}>
-              {group.label}
-            </div>
-            <ul className="erp-nav-list" style={{ flex: 'none', overflowY: 'visible' }}>
-              {group.items.map(item => {
-                const isActive =
-                  currentPath === item.to ||
-                  (item.to !== '/dashboard' && currentPath.startsWith(item.to + '/'));
-                const count = item.badgeKey ? navCounts[item.badgeKey] : 0;
-                return (
-                  <li key={item.to}>
+      {/* Navigation */}
+      <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-4 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {groups.map(group => {
+          const isClosed = !!closed[group.label];
+          return (
+            <React.Fragment key={group.label}>
+              <button
+                type="button"
+                aria-expanded={!isClosed}
+                onClick={() => setClosed(c => ({ ...c, [group.label]: !c[group.label] }))}
+                className="mt-2 flex shrink-0 cursor-pointer items-center justify-between rounded-lg border-0 bg-transparent px-4 py-1.5 text-[11px] font-semibold tracking-wider text-white/45 uppercase hover:text-white/80 max-md:hidden"
+              >
+                {group.label}
+                <ChevronDown size={14} className={cn('transition-transform', isClosed && '-rotate-90')} />
+              </button>
+              {!isClosed &&
+                group.items.map(item => {
+                  const isActive =
+                    currentPath === item.to ||
+                    (item.to !== '/dashboard' && currentPath.startsWith(item.to + '/'));
+                  const count = item.badgeKey ? navCounts[item.badgeKey] : 0;
+                  return (
                     <Link
+                      key={item.to}
                       to={item.to}
-                      className={`erp-nav-item ${isActive ? 'active' : ''}`}
-                      style={{ textDecoration: 'none' }}
+                      title={item.label}
+                      className={cn(
+                        'flex h-10 shrink-0 items-center gap-3 rounded-[14px] px-4 text-[14.5px] font-medium no-underline transition-colors max-md:justify-center max-md:px-0',
+                        isActive
+                          ? 'bg-[#b82a1b] font-semibold text-white'
+                          : 'text-white/80 hover:bg-white/10 hover:text-white'
+                      )}
                     >
-                      {item.icon}
-                      <span className="erp-nav-text" style={{ flex: 1 }}>
-                        {item.label}
-                      </span>
+                      <span className="flex size-5 shrink-0 items-center justify-center [&_svg]:size-5">{item.icon}</span>
+                      <span className="flex-1 truncate max-md:hidden">{item.label}</span>
                       {count > 0 && (
-                        <span
-                          className="erp-nav-text"
-                          style={{
-                            marginLeft: 'auto',
-                            backgroundColor: item.badgeRed ? '#b91c1c' : '#334155',
-                            color: '#ffffff',
-                            borderRadius: '10px',
-                            fontSize: '11px',
-                            padding: '1px 7px',
-                            fontWeight: 600,
-                          }}
-                        >
+                        <Badge variant="default" className="!bg-white !text-[#ee3928] max-md:hidden">
                           {count}
-                        </span>
+                        </Badge>
                       )}
                     </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </React.Fragment>
-        ))}
+                  );
+                })}
+            </React.Fragment>
+          );
+        })}
+      </nav>
+
+      {/* Signed-in user */}
+      <div className="m-3 flex items-center gap-3 rounded-[14px] bg-white/10 p-3 max-md:justify-center max-md:p-2">
+        <div
+          className="flex size-10 shrink-0 items-center justify-center rounded-full text-[14px] font-bold text-white"
+          style={{ backgroundColor: roleMeta.color }}
+        >
+          {initials}
+        </div>
+        <div className="min-w-0 max-md:hidden">
+          <div className="truncate text-[14px] font-semibold">{currentUser?.full_name || 'Guest'}</div>
+          <div className="truncate text-[12px] text-white/60">{role}</div>
+        </div>
       </div>
     </aside>
   );

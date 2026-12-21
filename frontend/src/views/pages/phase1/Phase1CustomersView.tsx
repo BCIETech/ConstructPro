@@ -3,12 +3,16 @@ import { useNavigate } from '@tanstack/react-router';
 import { Plus, Search } from 'lucide-react';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
-import { Modal } from '../../components/Modal';
 import { PaymentRatingBadge } from '../../components/PaymentRatingBadge';
 import { fmtMoney } from '../../../models/salesPhase1';
 import type { SalesCustomer } from '../../../models/salesPhase1';
 import type { PaymentTerm } from '../../../models/types';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { FormDialog, FormField } from '../../components/FormDialog';
 export const Phase1CustomersView: React.FC = () => {
   const { users, currentUser, role, can } = useAuth();
   const navigate = useNavigate();
@@ -37,6 +41,7 @@ export const Phase1CustomersView: React.FC = () => {
   });
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [dupFound, setDupFound] = useState(false);
 
   const salesUsers = users.filter(u => u.role === 'Sales');
 
@@ -77,7 +82,7 @@ export const Phase1CustomersView: React.FC = () => {
     setModalOpen(true);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent, allowDup = false) => {
     e.preventDefault();
     if (!form.name.trim() || !form.phone.trim()) {
       setFormError('Contact name and phone are required.');
@@ -85,8 +90,9 @@ export const Phase1CustomersView: React.FC = () => {
     }
     setSaving(true);
     setFormError(null);
+    setDupFound(false);
     try {
-      await api.post('/sales-customers/', {
+      await api.post(`/sales-customers/${allowDup ? '?allow_duplicate=true' : ''}`, {
         ...form,
         default_payment_term_id: form.default_payment_term_id ? Number(form.default_payment_term_id) : null,
         credit_limit: Math.max(0, Number(form.credit_limit) || 0),
@@ -94,7 +100,15 @@ export const Phase1CustomersView: React.FC = () => {
       setModalOpen(false);
       await load();
     } catch (err: any) {
-      setFormError(err.message || 'Unable to save customer.');
+      if (String(err.message).includes('duplicate_phone')) {
+        try {
+          const d = JSON.parse(err.message);
+          setFormError(`${d.message} (salesperson ${d.existing.salesperson || '–'}). Check the customer list before creating a duplicate.`);
+          setDupFound(true);
+        } catch { setFormError('A customer with this phone number already exists.'); }
+      } else {
+        setFormError(err.message || 'Unable to save customer.');
+      }
     } finally {
       setSaving(false);
     }
@@ -115,10 +129,7 @@ export const Phase1CustomersView: React.FC = () => {
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
         <div>
-          <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{role === 'Sales' ? 'My Customers' : 'Customers'}</h1>
-          <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-            Each customer belongs to one salesperson. Sales staff see only their own customers.
-          </p>
+          <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{'Customers'}</h1>
         </div>
         {can('manage_customers') && (
           <button type="button" className="erp-btn erp-btn-primary" onClick={openNew}>
@@ -166,7 +177,7 @@ export const Phase1CustomersView: React.FC = () => {
         <div style={{ display: 'flex', gap: '10px', padding: '12px', borderBottom: '1px solid var(--erp-border)', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', flex: 1, minWidth: '200px', maxWidth: '360px' }}>
             <Search size={15} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--erp-text-light)' }} />
-            <input
+            <Input
               className="erp-input"
               style={{ paddingLeft: '32px' }}
               placeholder="Search customer..."
@@ -175,7 +186,7 @@ export const Phase1CustomersView: React.FC = () => {
             />
           </div>
           {role !== 'Sales' && salesUsers.length > 0 && (
-            <select
+            <AppSelect
               className="erp-input"
               style={{ maxWidth: '200px' }}
               value={salespersonFilter}
@@ -187,9 +198,9 @@ export const Phase1CustomersView: React.FC = () => {
                   {u.full_name}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           )}
-          <select
+          <AppSelect
             className="erp-input"
             style={{ maxWidth: '200px' }}
             value={ratingFilter}
@@ -201,7 +212,7 @@ export const Phase1CustomersView: React.FC = () => {
                 Rating {r}
               </option>
             ))}
-          </select>
+          </AppSelect>
         </div>
 
         <div style={{ overflowX: 'auto' }}>
@@ -260,119 +271,62 @@ export const Phase1CustomersView: React.FC = () => {
           </table>
         </div>
       </div>
-
-      {/* Automatic Rating Rule Footer */}
-      <div
-        style={{
-          backgroundColor: 'var(--erp-surface)',
-          border: '1px solid var(--erp-border)',
-          borderRadius: 'var(--erp-radius-card)',
-          padding: '12px 16px',
-          marginTop: '14px',
-          fontSize: '12.5px',
-          color: 'var(--erp-text-muted)',
-        }}
+      <FormDialog
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title="New Customer"
+        onSubmit={handleSave}
+        submitText="Save Customer"
+        saving={saving}
+        error={formError}
+        extraActions={
+          dupFound && (
+            <Button type="button" variant="secondary" disabled={saving} onClick={e => handleSave(e as unknown as React.FormEvent, true)}>
+              Create anyway
+            </Button>
+          )
+        }
       >
-        <b>Payment rating rule (automatic):</b> A = always on time · B = 1–15 days late · C = 16–30 days late · D = more than 30 days late · New = no invoice yet.
-      </div>
-
-      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title="New Customer" maxWidth="680px">
-        <form onSubmit={handleSave} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Contact name *</label>
-            <input className="erp-input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Company (optional)</label>
-            <input className="erp-input" value={form.company} onChange={e => setForm({ ...form, company: e.target.value })} />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Phone *</label>
-            <input className="erp-input" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} required />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Email</label>
-            <input className="erp-input" type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Type</label>
-            <select className="erp-input" value={form.customer_type} onChange={e => setForm({ ...form, customer_type: e.target.value })}>
-              <option>Retail</option>
-              <option>Business</option>
-              <option>Contractor</option>
-            </select>
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Lead source</label>
-            <select className="erp-input" value={form.lead_source} onChange={e => setForm({ ...form, lead_source: e.target.value })}>
+        <FormField label="Contact name" required>
+          <Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
+        </FormField>
+        <FormField label="Company (optional)">
+          <Input value={form.company} onChange={e => setForm({ ...form, company: e.target.value })} />
+        </FormField>
+        <FormField label="Phone" required>
+          <Input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} required />
+        </FormField>
+        <FormField label="Email">
+          <Input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
+        </FormField>
+        <FormField label="Type">
+          <AppSelect value={form.customer_type} onChange={e => setForm({ ...form, customer_type: e.target.value })}>
+            <option>Retail</option>
+            <option>Business</option>
+            <option>Contractor</option>
+          </AppSelect>
+        </FormField>
+        <FormField label="Lead source">
+          <AppSelect value={form.lead_source} onChange={e => setForm({ ...form, lead_source: e.target.value })}>
               <option>Facebook</option>
               <option>Telegram</option>
               <option>Walk-in</option>
               <option>Referral</option>
               <option>Sales visit</option>
               <option>TikTok</option>
-            </select>
-          </div>
-          <div style={{ gridColumn: '1 / -1' }}>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Address</label>
-            <input className="erp-input" value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Province</label>
-            <input className="erp-input" value={form.province} onChange={e => setForm({ ...form, province: e.target.value })} />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Default payment term</label>
-            <select
-              className="erp-input"
-              value={form.default_payment_term_id}
-              onChange={e => setForm({ ...form, default_payment_term_id: e.target.value })}
-            >
-              {terms.map(t => (
-                <option key={t.id} value={t.id}>
-                  {t.name_en}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Credit limit ($, 0 = cash)</label>
-            <input
-              className="erp-input"
-              type="number"
-              min={0}
-              value={form.credit_limit}
-              onChange={e => setForm({ ...form, credit_limit: Number(e.target.value) })}
-            />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Salesperson</label>
-            <select
-              className="erp-input"
-              disabled={role === 'Sales'}
-              value={form.salesperson}
-              onChange={e => setForm({ ...form, salesperson: e.target.value })}
-            >
-              {salesUsers.map(u => (
-                <option key={u.username} value={u.username}>
-                  {u.full_name}
-                </option>
-              ))}
-            </select>
-          </div>
-          {formError && (
-            <div style={{ gridColumn: '1 / -1', color: 'var(--erp-text-error)', fontSize: '13px' }}>{formError}</div>
-          )}
-          <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
-            <button type="button" className="erp-btn" onClick={() => setModalOpen(false)}>
-              Cancel
-            </button>
-            <button type="submit" className="erp-btn erp-btn-primary" disabled={saving}>
-              {saving ? 'Saving...' : 'Save Customer'}
-            </button>
-          </div>
-        </form>
-      </Modal>
+          </AppSelect>
+        </FormField>
+        <FormField label="Address" full>
+          <Textarea value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} />
+        </FormField>
+        <FormField label="Salesperson">
+          <AppSelect value={form.salesperson} onChange={e => setForm({ ...form, salesperson: e.target.value })}>
+            {salesUsers.map(u => (
+              <option key={u.username} value={u.username}>{u.full_name}</option>
+            ))}
+          </AppSelect>
+        </FormField>
+      </FormDialog>
     </div>
   );
 };

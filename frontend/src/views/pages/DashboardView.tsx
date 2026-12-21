@@ -12,6 +12,8 @@ import {
 import { useDashboardController } from '../../controllers/useDashboardController';
 import { calculateDynamicProjectStatus } from '../../utils/taskProgress';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
 export const DashboardView: React.FC = () => {
   const navigate = useNavigate();
   const {
@@ -580,8 +582,7 @@ export const DashboardView: React.FC = () => {
               {/* Filter Controls Bar */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 {/* Status Filter Dropdown */}
-                <select
-                  className="erp-select"
+                <AppSelect
                   style={{ height: '32px', padding: '0 28px 0 10px', fontSize: '13px' }}
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
@@ -592,7 +593,7 @@ export const DashboardView: React.FC = () => {
                   <option value="Overdue">Overdue</option>
                   <option value="Completed">Completed</option>
                   <option value="Cancelled">Cancelled</option>
-                </select>
+                </AppSelect>
 
                 {/* Period Filter with Button & Dropdown / Custom Date Popup */}
                 <div ref={periodDropdownRef} style={{ position: 'relative' }}>
@@ -758,7 +759,7 @@ export const DashboardView: React.FC = () => {
                               <label style={{ display: 'block', fontSize: '12.5px', color: 'var(--erp-text-muted)', marginBottom: '3px' }}>
                                 Start Date:
                               </label>
-                              <input
+                              <Input
                                 type="date"
                                 className="erp-input"
                                 style={{
@@ -775,7 +776,7 @@ export const DashboardView: React.FC = () => {
                               <label style={{ display: 'block', fontSize: '12.5px', color: 'var(--erp-text-muted)', marginBottom: '3px' }}>
                                 End Date:
                               </label>
-                              <input
+                              <Input
                                 type="date"
                                 className="erp-input"
                                 style={{

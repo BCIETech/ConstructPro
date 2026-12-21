@@ -8,6 +8,9 @@ import { addDaysYmd, fmtMoney, todayYmd } from '../../../models/salesPhase1';
 import type { CatalogItem, SalesCustomer, SalesQuotation } from '../../../models/salesPhase1';
 import type { PaymentTerm } from '../../../models/types';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 interface EditorLine {
   catalog_item_code: string;
   width_mm: number;
@@ -252,9 +255,6 @@ export const QuotationEditorView: React.FC = () => {
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
         <div>
           <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{quoteTitle}</h1>
-          <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-            Width × height in mm → system calculates m² automatically. Kitchen/wardrobe use length (m).
-          </p>
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
           <button
@@ -285,18 +285,18 @@ export const QuotationEditorView: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Customer *</label>
-              <select className="erp-input" value={customerId} onChange={e => handleCustomerChange(e.target.value)}>
+              <AppSelect className="erp-input" value={customerId} onChange={e => handleCustomerChange(e.target.value)}>
                 <option value="">Select customer...</option>
                 {customers.map(c => (
                   <option key={c.id} value={c.id}>
                     {c.company || c.name} – {c.phone}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Salesperson</label>
-              <select
+              <AppSelect
                 className="erp-input"
                 disabled={role === 'Sales'}
                 value={salesperson}
@@ -307,29 +307,29 @@ export const QuotationEditorView: React.FC = () => {
                     {u.full_name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Payment term</label>
-              <select className="erp-input" value={paymentTermId} onChange={e => setPaymentTermId(e.target.value)}>
+              <AppSelect className="erp-input" value={paymentTermId} onChange={e => setPaymentTermId(e.target.value)}>
                 {terms.map(t => (
                   <option key={t.id} value={t.id}>
                     {t.name_en}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Quotation date</label>
-              <input className="erp-input" type="date" value={quoteDate} onChange={e => setQuoteDate(e.target.value)} />
+              <Input className="erp-input" type="date" value={quoteDate} onChange={e => setQuoteDate(e.target.value)} />
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Valid until</label>
-              <input className="erp-input" type="date" value={validUntil} onChange={e => setValidUntil(e.target.value)} />
+              <Input className="erp-input" type="date" value={validUntil} onChange={e => setValidUntil(e.target.value)} />
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Site / delivery address</label>
-              <input className="erp-input" value={siteAddress} onChange={e => setSiteAddress(e.target.value)} />
+              <Input className="erp-input" value={siteAddress} onChange={e => setSiteAddress(e.target.value)} />
             </div>
           </div>
 
@@ -382,7 +382,7 @@ export const QuotationEditorView: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Discount %</label>
-              <input
+              <Input
                 className="erp-input"
                 type="number"
                 min={0}
@@ -474,7 +474,7 @@ export const QuotationEditorView: React.FC = () => {
                 return (
                   <tr key={idx}>
                     <td>
-                      <select
+                      <AppSelect
                         className="erp-input"
                         style={{ padding: '6px 8px', fontSize: '13px' }}
                         value={l.catalog_item_code}
@@ -493,11 +493,11 @@ export const QuotationEditorView: React.FC = () => {
                             </optgroup>
                           );
                         })}
-                      </select>
+                      </AppSelect>
                       {ci && <div style={{ fontSize: '11.5px', color: 'var(--erp-text-muted)', marginTop: '3px' }}>{ci.name_en}</div>}
                     </td>
                     <td>
-                      <input
+                      <Input
                         className="erp-input"
                         style={{ padding: '6px 8px', fontSize: '13px' }}
                         value={l.note}
@@ -507,7 +507,7 @@ export const QuotationEditorView: React.FC = () => {
                       />
                     </td>
                     <td>
-                      <input
+                      <Input
                         className="erp-input"
                         type="number"
                         min={0}
@@ -520,7 +520,7 @@ export const QuotationEditorView: React.FC = () => {
                       />
                     </td>
                     <td>
-                      <input
+                      <Input
                         className="erp-input"
                         type="number"
                         min={0}
@@ -533,7 +533,7 @@ export const QuotationEditorView: React.FC = () => {
                       />
                     </td>
                     <td>
-                      <input
+                      <Input
                         className="erp-input"
                         type="number"
                         min={1}
@@ -548,7 +548,7 @@ export const QuotationEditorView: React.FC = () => {
                       {calcBillable(l)} {ci?.uom || ''}
                     </td>
                     <td>
-                      <input
+                      <Input
                         className="erp-input"
                         type="number"
                         min={0}
@@ -585,7 +585,7 @@ export const QuotationEditorView: React.FC = () => {
         <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px', textTransform: 'uppercase', color: 'var(--erp-text-muted)' }}>
           Notes, warranty &amp; conditions (printed on quotation)
         </label>
-        <textarea
+        <Textarea
           className="erp-input"
           rows={5}
           style={{ width: '100%', resize: 'vertical' }}

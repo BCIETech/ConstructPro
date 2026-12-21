@@ -13,6 +13,8 @@ import { Modal } from './Modal';
 import jsQR from 'jsqr';
 import type { Material, Project, StockMovementBatchPayload } from '../../models/types';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
 export interface PicklistItem {
   material: Material;
   take_qty: number;
@@ -362,7 +364,7 @@ export const StockOutModal: React.FC<StockOutModalProps> = ({
         <form onSubmit={handleManualAdd} style={{ display: 'flex', gap: '8px' }}>
           <div className="erp-input-group" style={{ flex: 1 }}>
             <ScanLine className="erp-input-icon" />
-            <input
+            <Input
               ref={inputRef}
               type="text"
               placeholder="Barcode or Item Code"
@@ -465,7 +467,7 @@ export const StockOutModal: React.FC<StockOutModalProps> = ({
             <label className="erp-form-label" style={{ fontSize: '12.5px', marginBottom: '3px' }}>
               Assign to Project / Job
             </label>
-            <select
+            <AppSelect
               className="erp-input"
               value={selectedProjectId}
               onChange={e => setSelectedProjectId(e.target.value ? Number(e.target.value) : '')}
@@ -477,14 +479,14 @@ export const StockOutModal: React.FC<StockOutModalProps> = ({
                   {p.project_name} ({p.project_number || `#${p.id}`})
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           <div className="erp-form-group" style={{ margin: 0 }}>
             <label className="erp-form-label" style={{ fontSize: '12.5px', marginBottom: '3px' }}>
               Recipient Worker / Staff (អ្នកដកសម្ភារៈ)
             </label>
-            <input
+            <Input
               type="text"
               placeholder="Recipient Name"
               className="erp-input"
@@ -498,7 +500,7 @@ export const StockOutModal: React.FC<StockOutModalProps> = ({
             <label className="erp-form-label" style={{ fontSize: '12.5px', marginBottom: '3px' }}>
               Dispatch Purpose
             </label>
-            <select
+            <AppSelect
               className="erp-input"
               value={dispatchPurpose}
               onChange={e => setDispatchPurpose(e.target.value)}
@@ -508,14 +510,14 @@ export const StockOutModal: React.FC<StockOutModalProps> = ({
               <option value="Site Installation (ដំឡើងនៅការដ្ឋាន)">Site Installation (ដំឡើងនៅការដ្ឋាន)</option>
               <option value="Sample / Mockup (គំរូ)">Sample / Mockup (គំរូ)</option>
               <option value="Wastage / Scrap (ខូចខាត)">Wastage / Scrap (ខូចខាត)</option>
-            </select>
+            </AppSelect>
           </div>
 
           <div className="erp-form-group" style={{ margin: 0 }}>
             <label className="erp-form-label" style={{ fontSize: '12.5px', marginBottom: '3px' }}>
               Reference / Note
             </label>
-            <input
+            <Input
               type="text"
               placeholder="Dispatch Notes"
               className="erp-input"

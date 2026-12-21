@@ -83,22 +83,45 @@ def init_db(retries: int = 10, delay: int = 2):
                         if col_name not in existing_cols:
                             conn.execute(text(f"ALTER TABLE quotations ADD COLUMN {col_name} {col_def}"))
 
+                for tbl, cols in {
+                    "sales_orders": [
+                        ("customer_po_number", "VARCHAR(100)"),
+                        ("deposit_confirmed", "BOOLEAN DEFAULT FALSE"),
+                        ("deposit_confirmed_by", "VARCHAR(100)"),
+                        ("deposit_confirm_note", "VARCHAR(255)"),
+                        ("revision", "INTEGER DEFAULT 0"),
+                        ("cancel_reason", "VARCHAR(255)"),
+                    ],
+                    "invoices": [
+                        ("voided", "BOOLEAN DEFAULT FALSE"),
+                        ("void_reason", "VARCHAR(255)"),
+                    ],
+                }.items():
+                    if tbl in table_names:
+                        have = [c["name"] for c in inspector.get_columns(tbl)]
+                        for col_name, col_def in cols:
+                            if col_name not in have:
+                                conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN {col_name} {col_def}"))
+
                 if "app_users" in table_names:
                     user_count = conn.execute(text("SELECT count(*) FROM app_users")).scalar()
                     if user_count == 0:
                         default_users = [
                             ("owner", "Mr. Saravuth", "Owner", 0.0),
-                            ("mgr", "Sokha", "Sales Manager", 0.0),
                             ("Rotha", "Rotha", "Sales", 15000.0),
-                            ("acc", "Dalin", "Accountant", 0.0),
-                            ("pm", "Bunthon", "Production", 0.0),
+                            ("pm", "Bunthon", "Project Manager", 0.0),
                         ]
                         for uname, fname, role, quota in default_users:
                             conn.execute(
                                 text("INSERT INTO app_users (username, full_name, role, monthly_quota, is_active, created_at) VALUES (:u, :f, :r, :q, TRUE, CURRENT_TIMESTAMP)"),
                                 {"u": uname, "f": fname, "r": role, "q": quota}
                             )
-                        logger.info("Default Phase 1 role accounts initialized (5 accounts).")
+                        logger.info("Default Phase 1 role accounts initialized (3 accounts).")
+
+                if "app_users" in table_names:
+                    # Existing databases: rename Production role, retire removed roles (kept inactive, not deleted, for history)
+                    conn.execute(text("UPDATE app_users SET role = 'Project Manager' WHERE role = 'Production'"))
+                    conn.execute(text("UPDATE app_users SET is_active = FALSE WHERE role IN ('Sales Manager', 'Accountant')"))
 
                 if "catalog_items" in table_names:
                     item_count = conn.execute(text("SELECT count(*) FROM catalog_items")).scalar()

@@ -16,6 +16,8 @@ import { Modal } from '../components/Modal';
 import type { Supplier, Material, PurchaseOrder } from '../../models/types';
 import { api } from '../../controllers/apiClient';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
 export const PurchasingView: React.FC = () => {
   const navigate = useNavigate();
   const {
@@ -412,7 +414,7 @@ export const PurchasingView: React.FC = () => {
           {/* Search Field */}
           <div className="erp-input-group">
             <Search className="erp-input-icon" />
-            <input
+            <Input
               type="text"
               placeholder="Search PO # or supplier..."
               className="erp-input erp-input-with-icon"
@@ -423,8 +425,7 @@ export const PurchasingView: React.FC = () => {
           </div>
 
           {/* Procurement Channel Dropdown Filter */}
-          <select
-            className="erp-select"
+          <AppSelect
             style={{ width: '150px', flexShrink: 0 }}
             value={channelFilter}
             onChange={e => setChannelFilter(e.target.value as 'All' | 'Local' | 'Overseas')}
@@ -432,7 +433,7 @@ export const PurchasingView: React.FC = () => {
             <option value="All">All Orders</option>
             <option value="Local">Local Orders</option>
             <option value="Overseas">Overseas Orders</option>
-          </select>
+          </AppSelect>
         </div>
 
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexShrink: 0 }}>
@@ -675,7 +676,7 @@ export const PurchasingView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">PO Number *</label>
-                <input
+                <Input
                   type="text"
                   placeholder="PO Number"
                   className={`erp-input ${formErrors.po_number ? 'erp-input-error' : ''}`}
@@ -687,21 +688,20 @@ export const PurchasingView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Type</label>
-                <select
-                  className="erp-select"
+                <AppSelect
                   value={supplierTypeTab}
                   onChange={e => handleSelectTab(e.target.value as 'Local' | 'Overseas')}
                 >
                   <option value="Local">Local</option>
                   <option value="Overseas">Oversea</option>
-                </select>
+                </AppSelect>
               </div>
             </div>
 
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Supplier *</label>
-                <input
+                <Input
                   type="text"
                   list="supplier-suggestions"
                   placeholder="Supplier Name"
@@ -721,7 +721,7 @@ export const PurchasingView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Material to Order *</label>
-                <input
+                <Input
                   type="text"
                   list="material-suggestions"
                   placeholder="Material Name or Code"
@@ -750,7 +750,7 @@ export const PurchasingView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Order Quantity</label>
-                <input
+                <Input
                   type="number"
                   placeholder="Order Quantity"
                   className={`erp-input ${formErrors.quantity ? 'erp-input-error' : ''}`}
@@ -762,7 +762,7 @@ export const PurchasingView: React.FC = () => {
 
               <div className="erp-form-group">
                 <label className="erp-form-label">Price</label>
-                <input
+                <Input
                   type="number"
                   step="0.01"
                   placeholder="Price"
@@ -776,7 +776,7 @@ export const PurchasingView: React.FC = () => {
             <div className="erp-form-row">
               <div className="erp-form-group">
                 <label className="erp-form-label">Expected Delivery Date</label>
-                <input
+                <Input
                   type="date"
                   className="erp-input"
                   value={manualDeliveryDate}
@@ -787,7 +787,7 @@ export const PurchasingView: React.FC = () => {
               {supplierTypeTab === 'Overseas' && (
                 <div className="erp-form-group">
                   <label className="erp-form-label">Container / Tracking # (Optional)</label>
-                  <input
+                  <Input
                     type="text"
                     placeholder="Container or Tracking Number"
                     className="erp-input"

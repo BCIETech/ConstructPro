@@ -84,7 +84,7 @@ def list_delivery_notes(
     current_user: AppUser = Depends(get_current_user),
 ):
     dns = db.query(DeliveryNote).order_by(DeliveryNote.id.desc()).all()
-    hide_prices = current_user.role == "Production"
+    hide_prices = current_user.role == "Project Manager"
     q_low = (search or "").strip().lower()
     out = []
     for dn in dns:
@@ -141,7 +141,7 @@ def create_delivery_note(
     log_activity(db, p_date, f"Delivery note {dn.dn_number} scheduled for {so.order_number}", f"/deliveries/{dn.id}")
     db.commit()
     db.refresh(dn)
-    return serialize_dn(db, dn, hide_prices=(current_user.role == "Production"))
+    return serialize_dn(db, dn, hide_prices=(current_user.role == "Project Manager"))
 
 
 @router.get("/{dn_id}", response_model=DeliveryNoteOut)
@@ -155,7 +155,7 @@ def get_delivery_note(
         raise HTTPException(status_code=404, detail="Delivery Note not found")
     if dn.sales_order and not can_access_salesperson(current_user, dn.sales_order.salesperson):
         raise HTTPException(status_code=403, detail="Not allowed")
-    return serialize_dn(db, dn, hide_prices=(current_user.role == "Production"))
+    return serialize_dn(db, dn, hide_prices=(current_user.role == "Project Manager"))
 
 
 @router.post("/{dn_id}/out-for-delivery", response_model=DeliveryNoteOut)
@@ -174,7 +174,7 @@ def mark_out_for_delivery(
     log_activity(db, today_str(), f"{dn.dn_number} marked Out for Delivery", f"/deliveries/{dn.id}")
     db.commit()
     db.refresh(dn)
-    return serialize_dn(db, dn, hide_prices=(current_user.role == "Production"))
+    return serialize_dn(db, dn, hide_prices=(current_user.role == "Project Manager"))
 
 
 @router.post("/{dn_id}/confirm-delivered")
@@ -215,7 +215,7 @@ def confirm_delivered(
 
     db.commit()
     db.refresh(dn)
-    hide_prices = current_user.role == "Production"
+    hide_prices = current_user.role == "Project Manager"
     return {
         "delivery_note": serialize_dn(db, dn, hide_prices=hide_prices),
         "generated_invoices": [] if hide_prices else [{"id": i.id, "invoice_number": i.invoice_number, "amount": i.amount} for i in invs],

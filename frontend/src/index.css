@@ -1,14 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=Kantumruy+Pro:ital,wght@0,100..700;1,100..700&display=swap');
-
-@font-face {
-  font-family: 'Calibri Bold';
-  src: local('Calibri Bold'), local('Calibri-Bold');
-  font-weight: bold;
-}
-
 /* ConstructPro Theme - Clean Enterprise Design System */
 :root {
-  --erp-font: Calibri, Carlito, 'Kantumruy Pro', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --erp-font: 'Inter Variable', 'Kantumruy Pro Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --erp-mono-font: 'JetBrains Mono', SFMono-Regular, Consolas, monospace;
 
   /* Radii - Modern rounded corners */
@@ -35,7 +27,7 @@
   --erp-surface: #ffffff;
   --erp-surface-hover: #f1f5f9;
   --erp-border: #e2e8f0;
-  --erp-border-focus: #2563eb;
+  --erp-border-focus: #ee3928;
   --erp-border-error: #dc2626;
 
   /* Slate Sidebar */
@@ -49,8 +41,8 @@
   --erp-sidebar-active-bar: #38bdf8;
 
   /* Brand and Accent */
-  --erp-primary: #0284c7;
-  --erp-primary-hover: #0369a1;
+  --erp-primary: #ee3928;
+  --erp-primary-hover: #d12e1d;
   --erp-primary-text: #ffffff;
 
   /* Text */
@@ -178,6 +170,8 @@ html {
   text-rendering: optimizeLegibility;
 }
 
+/* Layered so Tailwind utilities (p-*, m-*) can override this reset */
+@layer base {
 *,
 *::before,
 *::after,
@@ -196,6 +190,7 @@ option {
   /* Strict user rule: NO SHADOWS */
   scrollbar-width: thin;
   scrollbar-color: #cbd5e1 transparent;
+}
 }
 
 code,
@@ -234,6 +229,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   line-height: 1.5;
+  font-variant-numeric: tabular-nums; /* digits line up in tables */
   font-size: 15px;
   letter-spacing: -0.01em;
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';

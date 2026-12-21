@@ -1,10 +1,11 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Plus, Bell, Truck, Download, CreditCard } from 'lucide-react';
+import { Bell, Truck } from 'lucide-react';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
 import { PaymentRatingBadge } from '../../components/PaymentRatingBadge';
+import { FollowUpsCard } from '../../components/FollowUpsCard';
 import { fmtDate, fmtMoney } from '../../../models/salesPhase1';
 import type { TargetQuotaSummary } from '../../../models/salesPhase1';
 
@@ -144,7 +145,7 @@ export const ScoreboardTable: React.FC<{ summary: TargetQuotaSummary }> = ({ sum
 };
 
 export const Phase1DashboardView: React.FC = () => {
-  const { role, currentUser, can } = useAuth();
+  const { role, currentUser } = useAuth();
   const navigate = useNavigate();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -166,11 +167,6 @@ export const Phase1DashboardView: React.FC = () => {
   useEffect(() => {
     load();
   }, [load, currentUser?.username]);
-
-  const handleExportCsv = () => {
-    const base = '/api/v1';
-    window.open(`${base}/invoices/export-csv`, '_blank');
-  };
 
   if (loading) {
     return (
@@ -198,20 +194,12 @@ export const Phase1DashboardView: React.FC = () => {
       <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
           <div>
-            <h1 style={{ fontSize: '21px', fontWeight: 700 }}>Good morning, {data.user_name}</h1>
-            <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-              Your target, your quotations to follow up, and your customers&apos; orders.
-            </p>
+            <h1 style={{ fontSize: '21px', fontWeight: 700 }}>Report</h1>
           </div>
-          {can('manage_quotes') && (
-            <button type="button" className="erp-btn erp-btn-primary" onClick={() => navigate({ to: '/quotations/new' })}>
-              <Plus size={15} /> New Quotation
-            </button>
-          )}
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
-          <KpiCard label={`My target – ${target_summary.month_label}`} value={fmtMoney(me?.quota || 0)} />
+          <KpiCard label={`Target – ${target_summary.month_label}`} value={fmtMoney(me?.quota || 0)} />
           <KpiCard
             label="Achieved"
             value={fmtMoney(me?.achieved || 0)}
@@ -220,12 +208,14 @@ export const Phase1DashboardView: React.FC = () => {
           />
           <KpiCard label="Still needed" value={fmtMoney(target_summary.gap)} sub={`forecast ${fmtMoney(me?.forecast || 0)}`} />
           <KpiCard
-            label="My customers overdue"
+            label="Customers overdue"
             value={String(data.overdue_customers.length)}
             sub={`${fmtMoney(data.overdue_customers.reduce((s, c) => s + c.overdue, 0))} to chase`}
             tone={data.overdue_customers.length ? 'red' : ''}
           />
         </div>
+
+        <FollowUpsCard />
 
         {me && (
           <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', padding: '16px', marginTop: '16px' }}>
@@ -277,7 +267,7 @@ export const Phase1DashboardView: React.FC = () => {
 
           <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden' }}>
             <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--erp-border)', fontWeight: 700 }}>
-              My customers&apos; orders ({data.open_orders.length})
+              Customers&apos; orders ({data.open_orders.length})
             </div>
             <table className="erp-table">
               <thead>
@@ -340,187 +330,13 @@ export const Phase1DashboardView: React.FC = () => {
     );
   }
 
-  // --- SALES MANAGER: TEAM DASHBOARD ---
-  if (role === 'Sales Manager') {
-    return (
-      <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
-        <div style={{ marginBottom: '16px' }}>
-          <h1 style={{ fontSize: '21px', fontWeight: 700 }}>Team Dashboard</h1>
-          <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-            Sales team performance, open quotations and orders this month.
-          </p>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
-          <KpiCard label="Team target" value={fmtMoney(target_summary.team_target)} />
-          <KpiCard
-            label="Achieved"
-            value={fmtMoney(target_summary.achieved)}
-            sub={`${target_summary.team_target > 0 ? Math.round((target_summary.achieved / target_summary.team_target) * 100) : 0}% of target`}
-            tone={target_summary.achieved >= target_summary.team_target * (target_summary.pace_pct / 100) * 0.95 ? 'green' : 'amber'}
-          />
-          <KpiCard label="Open quotations" value={String(kpis.open_quotes_count)} sub={fmtMoney(kpis.open_quotes_value)} />
-          <KpiCard
-            label="Expired quotes"
-            value={String(kpis.expired_quotes_count)}
-            sub="need follow-up"
-            tone={kpis.expired_quotes_count > 0 ? 'red' : ''}
-          />
-        </div>
-
-        <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden', marginTop: '16px' }}>
-          <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--erp-border)', fontWeight: 700 }}>
-            Team scoreboard
-          </div>
-          <ScoreboardTable summary={target_summary} />
-        </div>
-
-        <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden', marginTop: '16px' }}>
-          <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--erp-border)', fontWeight: 700 }}>
-            Open quotations by salesperson
-          </div>
-          <table className="erp-table">
-            <thead>
-              <tr>
-                <th>Salesperson</th>
-                <th>Quote</th>
-                <th>Customer</th>
-                <th style={{ textAlign: 'right' }}>Value</th>
-                <th>Valid until</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.followup_quotes.length === 0 ? (
-                <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: '24px', color: 'var(--erp-text-muted)' }}>
-                    No open quotations
-                  </td>
-                </tr>
-              ) : (
-                data.followup_quotes.map(q => (
-                  <tr key={q.id} style={{ cursor: 'pointer' }} onClick={() => navigate({ to: `/quotations/${q.id}` })}>
-                    <td style={{ fontWeight: 700 }}>{q.salesperson || '–'}</td>
-                    <td style={{ fontFamily: 'var(--erp-mono-font)', fontSize: '13px' }}>{q.quotation_number}</td>
-                    <td>{q.customer_name}</td>
-                    <td style={{ textAlign: 'right' }}>{fmtMoney(q.total)}</td>
-                    <td>{fmtDate(q.valid_until_date)}</td>
-                    <td>
-                      <StatusBadge status={q.status} />
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    );
-  }
-
-  // --- ACCOUNTANT: COLLECTION ---
-  if (role === 'Accountant') {
-    const renderInvRow = (inv: any) => (
-      <tr key={inv.id}>
-        <td>
-          <Link to={`/invoices/${inv.id}`} style={{ color: 'var(--erp-primary)', fontFamily: 'var(--erp-mono-font)', fontWeight: 600 }}>
-            {inv.invoice_number}
-          </Link>
-        </td>
-        <td>
-          {inv.customer_name} <PaymentRatingBadge rating={inv.customer_rating} />
-        </td>
-        <td style={{ fontSize: '13px' }}>{inv.milestone_label}</td>
-        <td style={{ color: inv.days_overdue > 0 ? '#dc2626' : undefined }}>
-          {fmtDate(inv.due_date)}
-          {inv.days_overdue > 0 ? ` · ${inv.days_overdue}d late` : ''}
-        </td>
-        <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtMoney(inv.balance)}</td>
-        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-          <button type="button" className="erp-btn erp-btn-primary" style={{ padding: '5px 10px', fontSize: '12px' }} onClick={() => navigate({ to: `/invoices/${inv.id}` })}>
-            <CreditCard size={13} /> Open & Pay
-          </button>
-        </td>
-      </tr>
-    );
-
-    return (
-      <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
-        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-          <div>
-            <h1 style={{ fontSize: '21px', fontWeight: 700 }}>Collection</h1>
-            <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-              Money to collect today. Deposits not paid block production.
-            </p>
-          </div>
-          <button type="button" className="erp-btn" onClick={handleExportCsv}>
-            <Download size={15} /> Export to Excel
-          </button>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
-          <KpiCard label="To collect" value={fmtMoney(kpis.receivables)} sub={`${kpis.open_invoices_count} invoices`} />
-          <KpiCard label="Overdue" value={fmtMoney(kpis.overdue_total)} sub={`${kpis.overdue_count} invoices`} tone="red" />
-          <KpiCard label="Deposits waiting" value={String(kpis.deposits_waiting_count)} sub="production cannot start" tone="amber" />
-          <KpiCard label="Received this month" value={fmtMoney(kpis.received_this_month)} sub={`${kpis.receipts_this_month_count} receipts`} tone="green" />
-        </div>
-
-        <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden', marginTop: '16px' }}>
-          <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--erp-border)', fontWeight: 700 }}>
-            30% deposits waiting – production is blocked
-          </div>
-          <table className="erp-table">
-            <tbody>
-              {data.deposit_invoices.length === 0 ? (
-                <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: '24px', color: 'var(--erp-text-muted)' }}>
-                    No deposits waiting
-                  </td>
-                </tr>
-              ) : (
-                data.deposit_invoices.map(renderInvRow)
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden', marginTop: '16px' }}>
-          <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--erp-border)', fontWeight: 700 }}>
-            Overdue invoices
-          </div>
-          <table className="erp-table">
-            <tbody>
-              {data.other_overdue_invoices.length === 0 ? (
-                <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: '24px', color: 'var(--erp-text-muted)' }}>
-                    Nothing overdue
-                  </td>
-                </tr>
-              ) : (
-                data.other_overdue_invoices.map(renderInvRow)
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    );
-  }
-
   // --- OWNER: FULL DASHBOARD ---
   return (
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
         <div>
           <h1 style={{ fontSize: '21px', fontWeight: 700 }}>Dashboard</h1>
-          <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-            Sales-to-cash overview for Wattana Glass &amp; Aluminium
-          </p>
         </div>
-        {can('manage_quotes') && (
-          <button type="button" className="erp-btn erp-btn-primary" onClick={() => navigate({ to: '/quotations/new' })}>
-            <Plus size={15} /> New Quotation
-          </button>
-        )}
       </div>
 
       {/* 5 KPI Cards */}

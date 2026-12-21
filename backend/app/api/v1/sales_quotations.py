@@ -124,9 +124,17 @@ def serialize_quotation(db: Session, q: Quotation) -> QuotationPhase1Out:
         rejection_reason=q.rejection_reason,
         sales_order_id=q.sales_order_id,
         sales_order_number=so_num,
+        days_to_expiry=_days_to_expiry(q),
+        expiring_soon=(_days_to_expiry(q) is not None and 0 <= _days_to_expiry(q) <= 3),
         lines=lines_out,
         schedule=schedule,
     )
+
+
+def _days_to_expiry(q: Quotation) -> Optional[int]:
+    if q.status not in ("Draft", "Sent") or not q.valid_until_date:
+        return None
+    return diff_days(q.valid_until_date, today_str())
 
 
 def _build_quote_lines(db: Session, line_inputs) -> List[QuotationLine]:
@@ -412,6 +420,7 @@ def convert_quotation_to_so(
         discount_percent=q.discount_percent,
         vat_enabled=q.vat_enabled,
         stage="Confirmed",
+        customer_po_number=(payload.customer_po_number or "").strip() or None,
         notes=q.notes,
         lines=[
             SalesOrderLine(

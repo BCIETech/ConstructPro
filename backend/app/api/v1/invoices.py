@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.entities import AppUser, Invoice, Payment, PaymentTerm
-from app.schemas.sales_phase1 import InvoiceOut, PaymentCreateIn, PaymentOut
+from app.schemas.sales_phase1 import InvoiceOut, PaymentCreateIn, PaymentOut, ReasonIn
 from app.services.sales_workflow_service import (
     can_access_salesperson,
     compute_customer_stats,
@@ -90,6 +90,9 @@ def serialize_invoice(db: Session, inv: Invoice) -> InvoiceOut:
         balance=invoice_balance(inv),
         status=invoice_status(inv),
         days_overdue=invoice_days_overdue(inv),
+        customer_po_number=so.customer_po_number if so else None,
+        voided=bool(inv.voided),
+        void_reason=inv.void_reason,
         payments=[serialize_payment(p) for p in sorted(inv.payments, key=lambda x: x.payment_date, reverse=True)],
     )
 
@@ -179,6 +182,10 @@ def record_payment(
     inv = db.query(Invoice).filter(Invoice.id == invoice_id).first()
     if not inv:
         raise HTTPException(status_code=404, detail="Invoice not found")
+    if inv.sales_order and not can_access_salesperson(current_user, inv.sales_order.salesperson):
+        raise HTTPException(status_code=403, detail="You can only record payments for your own customers")
+    if inv.voided:
+        raise HTTPException(status_code=400, detail="This invoice is void")
     bal = invoice_balance(inv)
     amt = r2(payload.amount)
     if amt <= 0:
@@ -207,6 +214,29 @@ def record_payment(
     return serialize_payment(p)
 
 
+@invoices_router.post("/{invoice_id}/void", response_model=InvoiceOut)
+def void_invoice(
+    invoice_id: int,
+    payload: ReasonIn,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    require_permission(current_user, "void_invoice")
+    inv = db.query(Invoice).filter(Invoice.id == invoice_id).first()
+    if not inv:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    if inv.voided:
+        raise HTTPException(status_code=400, detail="Invoice is already void")
+    if inv.payments:
+        raise HTTPException(status_code=400, detail="Reverse the payments on this invoice first, then void it")
+    inv.voided = True
+    inv.void_reason = payload.reason.strip()
+    log_activity(db, today_str(), f"Invoice {inv.invoice_number} voided ({inv.void_reason})", f"/invoices/{inv.id}")
+    db.commit()
+    db.refresh(inv)
+    return serialize_invoice(db, inv)
+
+
 @invoices_router.post("/{invoice_id}/remind")
 def log_payment_reminder(
     invoice_id: int,
@@ -220,6 +250,29 @@ def log_payment_reminder(
     log_activity(db, today_str(), f"Payment reminder sent for {inv.invoice_number}", f"/invoices/{inv.id}")
     db.commit()
     return {"status": "logged", "invoice_number": inv.invoice_number}
+
+
+@payments_router.post("/{payment_id}/reverse")
+def reverse_payment(
+    payment_id: int,
+    payload: ReasonIn,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    """Owner-only correction: removes a wrongly recorded payment; the receipt number and reason stay in the activity log."""
+    require_permission(current_user, "reverse_payment")
+    p = db.query(Payment).filter(Payment.id == payment_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    inv = p.invoice
+    log_activity(
+        db, today_str(),
+        f"Payment {p.receipt_number} (${float(p.amount or 0):,.2f}) on {inv.invoice_number if inv else '–'} reversed: {payload.reason.strip()}",
+        f"/invoices/{inv.id}" if inv else None,
+    )
+    db.delete(p)
+    db.commit()
+    return {"status": "reversed", "receipt_number": p.receipt_number}
 
 
 @payments_router.get("/", response_model=List[PaymentOut])

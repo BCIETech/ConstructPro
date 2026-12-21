@@ -9,6 +9,7 @@ import { Modal } from '../../components/Modal';
 import { fmtDate, todayYmd } from '../../../models/salesPhase1';
 import type { DeliveryNote } from '../../../models/salesPhase1';
 
+import { Input } from '@/components/ui/input';
 export const DeliveryNoteDetailView: React.FC = () => {
   const { dnId } = useParams({ strict: false }) as { dnId: string };
   const navigate = useNavigate();
@@ -97,7 +98,7 @@ export const DeliveryNoteDetailView: React.FC = () => {
           </div>
           <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
             For{' '}
-            {role === 'Production' ? (
+            {role === 'Project Manager' ? (
               <span>{dn.sales_order_number}</span>
             ) : (
               <Link to={`/orders/${dn.sales_order_id}`} style={{ color: 'var(--erp-primary)', fontWeight: 600 }}>
@@ -185,7 +186,7 @@ export const DeliveryNoteDetailView: React.FC = () => {
             <span>{dn.received_by || '–'}</span>
           </div>
 
-          {dn.generated_invoices.length > 0 && role !== 'Production' && (
+          {dn.generated_invoices.length > 0 && role !== 'Project Manager' && (
             <div style={{ marginTop: '14px', padding: '10px 12px', borderRadius: '8px', backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', color: '#166534', fontSize: '13px' }}>
               Invoice generated:{' '}
               {dn.generated_invoices.map((i, idx) => (
@@ -211,11 +212,11 @@ export const DeliveryNoteDetailView: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Received by (name) *</label>
-            <input className="erp-input" value={receivedBy} onChange={e => setReceivedBy(e.target.value)} />
+            <Input className="erp-input" value={receivedBy} onChange={e => setReceivedBy(e.target.value)} />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Delivered date</label>
-            <input className="erp-input" type="date" value={deliveredDate} onChange={e => setDeliveredDate(e.target.value)} />
+            <Input className="erp-input" type="date" value={deliveredDate} onChange={e => setDeliveredDate(e.target.value)} />
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
             <button type="button" className="erp-btn" onClick={() => setConfirmOpen(false)}>

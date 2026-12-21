@@ -8,9 +8,12 @@ import { PaymentRatingBadge } from '../../components/PaymentRatingBadge';
 import { DocumentFlowStepper } from '../../components/DocumentFlowStepper';
 import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { Modal } from '../../components/Modal';
+import { ReasonModal } from '../../components/ReasonModal';
 import { fmtDate, fmtMoney, todayYmd } from '../../../models/salesPhase1';
 import type { SalesOrder } from '../../../models/salesPhase1';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
 export const SalesOrderDetailView: React.FC = () => {
   const { orderId } = useParams({ strict: false }) as { orderId: string };
   const navigate = useNavigate();
@@ -29,6 +32,12 @@ export const SalesOrderDetailView: React.FC = () => {
   const [dnDriver, setDnDriver] = useState('Vannak');
   const [dnVehicle, setDnVehicle] = useState('2BA-4521');
   const [busy, setBusy] = useState(false);
+  const [depositOpen, setDepositOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [amendOpen, setAmendOpen] = useState(false);
+  const [amendRows, setAmendRows] = useState<Record<number, { quantity: number; unit_price: number }>>({});
+  const [amendReason, setAmendReason] = useState('');
+  const [amendPo, setAmendPo] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -66,6 +75,37 @@ export const SalesOrderDetailView: React.FC = () => {
       await load();
     } catch (e: any) {
       setError(e.message || 'Cannot advance stage.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openAmend = () => {
+    if (!order) return;
+    const rows: Record<number, { quantity: number; unit_price: number }> = {};
+    order.lines.forEach(l => { if (l.id) rows[l.id] = { quantity: l.quantity, unit_price: l.unit_price || 0 }; });
+    setAmendRows(rows); setAmendReason(''); setAmendPo(order.customer_po_number || ''); setError(null); setAmendOpen(true);
+  };
+
+  const handleAmend = async () => {
+    if (!order) return;
+    if (amendReason.trim().length < 3) { setError('Enter the reason for the change.'); return; }
+    setBusy(true); setError(null);
+    try {
+      const res = await api.put<{ warnings: string[] }>(`/sales-orders/${order.id}/amend`, {
+        reason: amendReason.trim(),
+        customer_po_number: amendPo,
+        lines: order.lines.map(l => ({
+          id: l.id, catalog_item_code: l.catalog_item_code, width_mm: l.width_mm, height_mm: l.height_mm,
+          note: l.note || '', quantity: amendRows[l.id!].quantity, unit_price: amendRows[l.id!].unit_price,
+        })),
+      });
+      setAmendOpen(false);
+      setNotice(`Order amended.${res.warnings?.length ? ' ' + res.warnings.join(' ') : ''}`);
+      await refreshNavCounts();
+      await load();
+    } catch (e: any) {
+      setError(e.message || 'Unable to amend order.');
     } finally {
       setBusy(false);
     }
@@ -171,7 +211,7 @@ export const SalesOrderDetailView: React.FC = () => {
             <StatusBadge status={order.status} />
           </div>
           <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-            {fmtDate(order.order_date)} · from {order.quotation_number || '–'} · Requested delivery {fmtDate(order.requested_delivery_date)} · {order.salesperson || '–'}
+            {fmtDate(order.order_date)} · from {order.quotation_number || 'direct order'}{order.customer_po_number ? ` · Customer PO ${order.customer_po_number}` : ''}{order.revision ? ` · rev ${order.revision}` : ''} · Requested delivery {fmtDate(order.requested_delivery_date)} · {order.salesperson || '–'}
           </p>
         </div>
 
@@ -182,6 +222,17 @@ export const SalesOrderDetailView: React.FC = () => {
           <button type="button" className="erp-btn" onClick={() => setPrintOpen(true)}>
             <Printer size={14} /> Print
           </button>
+          {can('confirm_deposit') && order.deposit_confirm_allowed && (
+            <button type="button" className="erp-btn erp-btn-primary" onClick={() => setDepositOpen(true)}>
+              <CheckCircle2 size={14} /> Confirm deposit
+            </button>
+          )}
+          {can('amend_order') && ['Confirmed', 'In Production'].includes(order.stage) && (
+            <button type="button" className="erp-btn" onClick={openAmend}>Amend order</button>
+          )}
+          {can('cancel_order') && order.stage !== 'Cancelled' && order.delivery_pct === 0 && (
+            <button type="button" className="erp-btn erp-btn-danger" onClick={() => setCancelOpen(true)}>Cancel order</button>
+          )}
           {can('manage_production') && ['Waiting Deposit', 'Ready to Produce', 'In Production'].includes(order.status) && (
             <button type="button" className="erp-btn" disabled={busy} onClick={handleAdvanceStage}>
               {order.status === 'In Production' ? <CheckCircle2 size={14} /> : <Play size={14} />}
@@ -198,6 +249,17 @@ export const SalesOrderDetailView: React.FC = () => {
 
       <DocumentFlowStepper steps={flowSteps} />
 
+      {order.stage === 'Cancelled' && (
+        <div style={{ marginBottom: '12px', color: 'var(--erp-text-error)', fontWeight: 600 }}>Cancelled: {order.cancel_reason}</div>
+      )}
+      {order.status === 'Waiting Deposit' && can('confirm_deposit') && !order.deposit_confirm_allowed && (
+        <div style={{ marginBottom: '12px', color: '#92400e', fontWeight: 600 }}>Waiting for deposit — {order.deposit_confirm_hint}</div>
+      )}
+      {order.deposit_confirmed && !order.deposit_paid && (
+        <div style={{ marginBottom: '12px', color: '#1e40af', fontWeight: 600 }}>
+          Deposit released by {order.deposit_confirmed_by}: {order.deposit_confirm_note}
+        </div>
+      )}
       {error && <div style={{ marginBottom: '12px', color: 'var(--erp-text-error)', fontWeight: 600 }}>{error}</div>}
       {notice && <div style={{ marginBottom: '12px', color: '#16a34a', fontWeight: 600 }}>{notice}</div>}
 
@@ -398,6 +460,68 @@ export const SalesOrderDetailView: React.FC = () => {
         </table>
       </div>
 
+      <ReasonModal
+        isOpen={depositOpen}
+        title="Confirm deposit"
+        hint={`${order.deposit_confirm_hint}. Describe how the deposit was received so the workshop can start (e.g. "transfer receipt on Telegram").`}
+        confirmText="Release for production"
+        onClose={() => setDepositOpen(false)}
+        onSubmit={async note => {
+          await api.post(`/sales-orders/${order.id}/confirm-deposit`, { note });
+          await refreshNavCounts();
+          await load();
+        }}
+      />
+      <ReasonModal
+        isOpen={cancelOpen}
+        title={`Cancel ${order.order_number}`}
+        hint="Unpaid invoices on this order will be voided. Orders with payments received can only be cancelled by the Owner."
+        confirmText="Cancel order"
+        danger
+        onClose={() => setCancelOpen(false)}
+        onSubmit={async reason => {
+          await api.post(`/sales-orders/${order.id}/cancel`, { reason });
+          await refreshNavCounts();
+          await load();
+        }}
+      />
+
+      <Modal isOpen={amendOpen} onClose={() => setAmendOpen(false)} title={`Amend ${order.order_number}`} maxWidth="760px">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <table className="erp-table">
+            <thead><tr><th>Item</th><th style={{ textAlign: 'right' }}>Delivered</th><th style={{ textAlign: 'right' }}>Qty</th><th style={{ textAlign: 'right' }}>Unit price</th></tr></thead>
+            <tbody>
+              {order.lines.map(l => l.id && amendRows[l.id] && (
+                <tr key={l.id}>
+                  <td><div style={{ fontWeight: 700 }}>{l.item_name_kh}</div><div style={{ fontSize: '12px', color: 'var(--erp-text-muted)' }}>{l.size_text}</div></td>
+                  <td style={{ textAlign: 'right' }}>{l.delivered_qty || 0}</td>
+                  <td style={{ textAlign: 'right' }}>
+                    <Input className="erp-input" type="number" min={Math.max(1, l.delivered_qty || 0)} style={{ width: 90, marginLeft: 'auto' }}
+                      value={amendRows[l.id].quantity} onChange={e => setAmendRows(p => ({ ...p, [l.id!]: { ...p[l.id!], quantity: Number(e.target.value) || 0 } }))} />
+                  </td>
+                  <td style={{ textAlign: 'right' }}>
+                    <Input className="erp-input" type="number" min={0} step="0.01" style={{ width: 110, marginLeft: 'auto' }}
+                      value={amendRows[l.id].unit_price} onChange={e => setAmendRows(p => ({ ...p, [l.id!]: { ...p[l.id!], unit_price: Number(e.target.value) || 0 } }))} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div style={{ fontSize: '12.5px', color: 'var(--erp-text-muted)' }}>
+            Unpaid invoices are re-scaled to the new total. Invoices that already have payments stay as they are.
+          </div>
+          <div><label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Customer PO number</label>
+            <Input className="erp-input" value={amendPo} onChange={e => setAmendPo(e.target.value)} /></div>
+          <div><label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Reason for change *</label>
+            <Input className="erp-input" value={amendReason} onChange={e => setAmendReason(e.target.value)} placeholder="e.g. customer wants 3 windows instead of 2" /></div>
+          {error && <div style={{ color: 'var(--erp-text-error)', fontWeight: 600 }}>{error}</div>}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+            <button type="button" className="erp-btn" onClick={() => setAmendOpen(false)}>Close</button>
+            <button type="button" className="erp-btn erp-btn-primary" disabled={busy} onClick={handleAmend}>{busy ? 'Saving...' : 'Save changes'}</button>
+          </div>
+        </div>
+      </Modal>
+
       {/* Create DN Modal */}
       <Modal isOpen={dnModalOpen} onClose={() => setDnModalOpen(false)} title={`Create Delivery Note – ${order.order_number}`} maxWidth="720px">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -424,7 +548,7 @@ export const SalesOrderDetailView: React.FC = () => {
                     <td style={{ textAlign: 'right' }}>{l.quantity}</td>
                     <td style={{ textAlign: 'right' }}>{l.delivered_qty || 0}</td>
                     <td style={{ textAlign: 'right' }}>
-                      <input
+                      <Input
                         className="erp-input"
                         type="number"
                         min={0}
@@ -449,23 +573,23 @@ export const SalesOrderDetailView: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Delivery date</label>
-              <input className="erp-input" type="date" value={dnDate} onChange={e => setDnDate(e.target.value)} />
+              <Input className="erp-input" type="date" value={dnDate} onChange={e => setDnDate(e.target.value)} />
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Driver</label>
-              <select className="erp-input" value={dnDriver} onChange={e => setDnDriver(e.target.value)}>
+              <AppSelect className="erp-input" value={dnDriver} onChange={e => setDnDriver(e.target.value)}>
                 <option>Vannak</option>
                 <option>Pisey</option>
                 <option>Customer pick-up</option>
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Vehicle</label>
-              <select className="erp-input" value={dnVehicle} onChange={e => setDnVehicle(e.target.value)}>
+              <AppSelect className="erp-input" value={dnVehicle} onChange={e => setDnVehicle(e.target.value)}>
                 <option>2BA-4521</option>
                 <option>2AT-1180</option>
                 <option>–</option>
-              </select>
+              </AppSelect>
             </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>

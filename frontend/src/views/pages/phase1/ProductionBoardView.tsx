@@ -8,6 +8,8 @@ import { Modal } from '../../components/Modal';
 import { fmtDate, fmtMoney, todayYmd } from '../../../models/salesPhase1';
 import type { SalesOrder } from '../../../models/salesPhase1';
 
+import { AppSelect } from '@/components/ui/app-select';
+import { Input } from '@/components/ui/input';
 const COLUMNS = [
   'Waiting Deposit',
   'Ready to Produce',
@@ -37,7 +39,7 @@ export const ProductionBoardView: React.FC = () => {
   const [receivedBy, setReceivedBy] = useState('');
   const [deliveredDate, setDeliveredDate] = useState(todayYmd());
 
-  const isProdRole = role === 'Production';
+  const isProdRole = role === 'Project Manager';
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -150,9 +152,6 @@ export const ProductionBoardView: React.FC = () => {
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
       <div style={{ marginBottom: '16px' }}>
         <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{isProdRole ? 'Production Board' : 'Production Status'}</h1>
-        <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-          Workshop updates: start production → ready for delivery → out for delivery → delivered.
-        </p>
       </div>
 
       {error && <div style={{ marginBottom: '12px', color: 'var(--erp-text-error)', fontWeight: 600 }}>{error}</div>}
@@ -358,23 +357,23 @@ export const ProductionBoardView: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Delivery date</label>
-            <input className="erp-input" type="date" value={dnDate} onChange={e => setDnDate(e.target.value)} />
+            <Input className="erp-input" type="date" value={dnDate} onChange={e => setDnDate(e.target.value)} />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Driver</label>
-            <select className="erp-input" value={dnDriver} onChange={e => setDnDriver(e.target.value)}>
+            <AppSelect className="erp-input" value={dnDriver} onChange={e => setDnDriver(e.target.value)}>
               <option>Vannak</option>
               <option>Pisey</option>
               <option>Customer pick-up</option>
-            </select>
+            </AppSelect>
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Vehicle</label>
-            <select className="erp-input" value={dnVehicle} onChange={e => setDnVehicle(e.target.value)}>
+            <AppSelect className="erp-input" value={dnVehicle} onChange={e => setDnVehicle(e.target.value)}>
               <option>2BA-4521</option>
               <option>2AT-1180</option>
               <option>–</option>
-            </select>
+            </AppSelect>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
             <button type="button" className="erp-btn" onClick={() => setPlanOrder(null)}>
@@ -397,7 +396,7 @@ export const ProductionBoardView: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Received by (name) *</label>
-            <input
+            <Input
               className="erp-input"
               value={receivedBy}
               onChange={e => setReceivedBy(e.target.value)}
@@ -405,7 +404,7 @@ export const ProductionBoardView: React.FC = () => {
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Delivered date</label>
-            <input className="erp-input" type="date" value={deliveredDate} onChange={e => setDeliveredDate(e.target.value)} />
+            <Input className="erp-input" type="date" value={deliveredDate} onChange={e => setDeliveredDate(e.target.value)} />
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
             <button type="button" className="erp-btn" onClick={() => setConfirmDnId(null)}>
