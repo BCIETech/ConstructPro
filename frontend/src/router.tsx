@@ -36,7 +36,7 @@ function ShellLayout() {
   const { roleMeta, canAccessPath, currentUser } = useAuth();
 
   useEffect(() => {
-    document.title = 'Depo Wattana – Phase 1 Sales App';
+    document.title = 'Home Services';
   }, []);
 
   useEffect(() => {

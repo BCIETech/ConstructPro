@@ -54,10 +54,7 @@ export const InvoicesView: React.FC = () => {
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
         <div>
-          <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{role === 'Sales' ? 'My Customers Invoices' : 'Invoices'}</h1>
-          <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-            Tracked from issue to payment, with due date and days overdue.
-          </p>
+          <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{role === 'Sales' ? 'Customers Invoices' : 'Invoices'}</h1>
         </div>
         {can('export_invoices') && (
           <button type="button" className="erp-btn" onClick={handleExport}>

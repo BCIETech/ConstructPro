@@ -31,6 +31,7 @@ export const QuotationDetailView: React.FC = () => {
 
   // Convert modal
   const [convertOpen, setConvertOpen] = useState(false);
+  const [poNumber, setPoNumber] = useState('');
   const [reqDelivDate, setReqDelivDate] = useState(addDaysYmd(todayYmd(), 14));
   const [forceUpfront, setForceUpfront] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -93,6 +94,7 @@ export const QuotationDetailView: React.FC = () => {
       const res = await api.post<{ sales_order_id: number }>(`/sales-quotations/${quote.id}/convert`, {
         requested_delivery_date: reqDelivDate,
         override_payment_term_id: risky && forceUpfront && upfrontTerm ? upfrontTerm.id : null,
+        customer_po_number: poNumber.trim() || null,
       });
       setConvertOpen(false);
       await refreshNavCounts();
@@ -416,7 +418,7 @@ export const QuotationDetailView: React.FC = () => {
               ))}
           </ul>
           <div style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af', fontSize: '13px' }}>
-            Production can start only after the deposit is paid.
+            Production can start only after the deposit is paid, or your confirmation if the customer is a trusted payer (rating A/B).
           </div>
           {isRisky && (
             <div style={{ padding: '10px 12px', borderRadius: '8px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: '13px' }}>
@@ -430,6 +432,10 @@ export const QuotationDetailView: React.FC = () => {
           <div>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Requested delivery date</label>
             <Input className="erp-input" type="date" value={reqDelivDate} onChange={e => setReqDelivDate(e.target.value)} />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Customer PO number (optional)</label>
+            <Input className="erp-input" value={poNumber} onChange={e => setPoNumber(e.target.value)} placeholder="The customer's own purchase order reference" />
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
             <button type="button" className="erp-btn" onClick={() => setConvertOpen(false)}>

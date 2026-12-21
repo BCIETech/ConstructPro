@@ -27,7 +27,7 @@
   --erp-surface: #ffffff;
   --erp-surface-hover: #f1f5f9;
   --erp-border: #e2e8f0;
-  --erp-border-focus: #2563eb;
+  --erp-border-focus: #ee3928;
   --erp-border-error: #dc2626;
 
   /* Slate Sidebar */
@@ -41,8 +41,8 @@
   --erp-sidebar-active-bar: #38bdf8;
 
   /* Brand and Accent */
-  --erp-primary: #0284c7;
-  --erp-primary-hover: #0369a1;
+  --erp-primary: #ee3928;
+  --erp-primary-hover: #d12e1d;
   --erp-primary-text: #ffffff;
 
   /* Text */

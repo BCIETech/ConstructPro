@@ -11,6 +11,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
 
@@ -572,6 +573,12 @@ class SalesOrder(Base):
     stage = Column(
         String(50), default="Confirmed"
     )  # Confirmed, In Production, Ready for Delivery, Cancelled
+    customer_po_number = Column(String(100), nullable=True, index=True)
+    deposit_confirmed = Column(Boolean, default=False)  # salesperson released the deposit gate
+    deposit_confirmed_by = Column(String(100), nullable=True)
+    deposit_confirm_note = Column(String(255), nullable=True)
+    revision = Column(Integer, default=0)  # +1 on every post-confirmation amendment
+    cancel_reason = Column(String(255), nullable=True)
     prod_start_date = Column(String(20), nullable=True)
     ready_date = Column(String(20), nullable=True)
     ready_on_date = Column(String(20), nullable=True)
@@ -693,6 +700,8 @@ class Invoice(Base):
     issue_date = Column(String(20), nullable=False)
     due_date = Column(String(20), nullable=False)
     amount = Column(Float, nullable=False)
+    voided = Column(Boolean, default=False)
+    void_reason = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     sales_order = relationship("SalesOrder", back_populates="invoices")
@@ -736,3 +745,37 @@ class ActivityLog(Base):
     message = Column(Text, nullable=False)
     target_route = Column(String(150), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class CustomerActivity(Base):
+    """Per-customer call/visit/chat notes, optionally with a follow-up date."""
+
+    __tablename__ = "customer_activities"
+
+    id = Column(Integer, primary_key=True, index=True)
+    customer_id = Column(
+        Integer,
+        ForeignKey("customers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    kind = Column(String(30), default="Note")  # Call, Visit, Telegram, Note
+    note = Column(Text, nullable=False)
+    follow_up_date = Column(String(20), nullable=True, index=True)
+    done = Column(Boolean, default=False)
+    created_by = Column(String(100), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    customer = relationship("Customer")
+
+
+class MonthlyQuota(Base):
+    """A salesperson's target for one month ('YYYY-MM'); keeps target history when quotas change."""
+
+    __tablename__ = "monthly_quotas"
+    __table_args__ = (UniqueConstraint("username", "month", name="uq_monthly_quota_user_month"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    username = Column(String(100), nullable=False, index=True)
+    month = Column(String(7), nullable=False, index=True)
+    quota = Column(Float, default=0.0)

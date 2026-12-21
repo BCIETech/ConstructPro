@@ -45,9 +45,6 @@ export const PaymentsView: React.FC = () => {
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
       <div style={{ marginBottom: '16px' }}>
         <h1 style={{ fontSize: '21px', fontWeight: 700 }}>Payments &amp; Receipts</h1>
-        <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-          Every payment is linked to an invoice and updates the customer payment rating.
-        </p>
       </div>
 
       <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden' }}>

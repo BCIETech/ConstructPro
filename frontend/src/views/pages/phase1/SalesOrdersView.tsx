@@ -10,7 +10,7 @@ import type { SalesOrder } from '../../../models/salesPhase1';
 import { AppSelect } from '@/components/ui/app-select';
 import { Input } from '@/components/ui/input';
 export const SalesOrdersView: React.FC = () => {
-  const { role, currentUser } = useAuth();
+  const { currentUser } = useAuth();
   const navigate = useNavigate();
   const [orders, setOrders] = useState<SalesOrder[]>([]);
   const [search, setSearch] = useState('');
@@ -44,10 +44,7 @@ export const SalesOrdersView: React.FC = () => {
   return (
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
       <div style={{ marginBottom: '16px' }}>
-        <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{role === 'Sales' ? 'My Sales Orders' : 'Sales Orders'}</h1>
-        <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-          Created from approved quotations. Milestone invoices are generated automatically.
-        </p>
+        <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{'Sales Orders'}</h1>
       </div>
 
       <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden' }}>

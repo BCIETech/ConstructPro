@@ -81,25 +81,25 @@ function getNavGroups(role: UserRole): NavGroup[] {
   if (role === 'Sales') {
     return [
       {
-        label: 'My Work',
+        label: 'Work',
         items: [
-          { to: '/dashboard', label: 'My Day', icon: <LayoutDashboard className="erp-nav-item-icon" /> },
-          { to: '/target', label: 'My Target', icon: <BarChart3 className="erp-nav-item-icon" /> },
+          { to: '/dashboard', label: 'Report', icon: <LayoutDashboard className="erp-nav-item-icon" /> },
+          { to: '/target', label: 'Target', icon: <BarChart3 className="erp-nav-item-icon" /> },
         ],
       },
       {
         label: 'Sales',
         items: [
-          { to: '/customers', label: 'My Customers', icon: <Users className="erp-nav-item-icon" /> },
-          { to: '/quotations', label: 'My Quotations', icon: <FileText className="erp-nav-item-icon" />, badgeKey: 'quotes' },
-          { to: '/orders', label: 'My Sales Orders', icon: <ShoppingBag className="erp-nav-item-icon" /> },
+          { to: '/customers', label: 'Customers', icon: <Users className="erp-nav-item-icon" /> },
+          { to: '/quotations', label: 'Quotations', icon: <FileText className="erp-nav-item-icon" />, badgeKey: 'quotes' },
+          { to: '/orders', label: 'Sales Orders', icon: <ShoppingBag className="erp-nav-item-icon" /> },
         ],
       },
       {
         label: 'Follow-up',
         items: [
-          { to: '/production', label: 'My Orders Status', icon: <Package className="erp-nav-item-icon" />, badgeKey: 'production' },
-          { to: '/invoices', label: 'My Customers Invoices', icon: <Receipt className="erp-nav-item-icon" />, badgeKey: 'invoices', badgeRed: true },
+          { to: '/production', label: 'Orders Status', icon: <Package className="erp-nav-item-icon" />, badgeKey: 'production' },
+          { to: '/invoices', label: 'Customers Invoices', icon: <Receipt className="erp-nav-item-icon" />, badgeKey: 'invoices', badgeRed: true },
         ],
       },
     ];
@@ -129,16 +129,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath }) => {
     .toUpperCase();
 
   return (
-    <aside className="flex w-[260px] shrink-0 flex-col bg-[#0b4a2e] text-white max-md:w-[68px]">
+    <aside className="flex w-[260px] shrink-0 flex-col bg-[#ee3928] text-white max-md:w-[68px]">
       {/* Brand */}
-      <div className="flex items-center gap-3 px-5 pt-6 pb-5 max-md:justify-center max-md:px-0">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-[14px] bg-[#22c55e] text-white">
-          <Building2 size={22} />
-        </div>
-        <div className="min-w-0 max-md:hidden">
-          <div className="truncate text-[19px] leading-tight font-bold">Depo Wattana</div>
-          <div className="truncate text-[12px] text-white/60">Build Better Together</div>
-        </div>
+      <div className="flex items-center justify-center px-5 pt-6 pb-5 max-md:px-0">
+        <img src="/logo.png" alt="Home Services" className="size-24 rounded-[18px] object-cover max-md:size-10 max-md:rounded-[12px]" />
       </div>
 
       {/* Navigation */}
@@ -170,14 +164,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath }) => {
                       className={cn(
                         'flex h-10 shrink-0 items-center gap-3 rounded-[14px] px-4 text-[14.5px] font-medium no-underline transition-colors max-md:justify-center max-md:px-0',
                         isActive
-                          ? 'bg-[#1f8a4c] font-semibold text-white'
+                          ? 'bg-[#b82a1b] font-semibold text-white'
                           : 'text-white/80 hover:bg-white/10 hover:text-white'
                       )}
                     >
                       <span className="flex size-5 shrink-0 items-center justify-center [&_svg]:size-5">{item.icon}</span>
                       <span className="flex-1 truncate max-md:hidden">{item.label}</span>
                       {count > 0 && (
-                        <Badge variant={item.badgeRed ? 'rose' : 'emerald'} className="max-md:hidden">
+                        <Badge variant="default" className="!bg-white !text-[#ee3928] max-md:hidden">
                           {count}
                         </Badge>
                       )}

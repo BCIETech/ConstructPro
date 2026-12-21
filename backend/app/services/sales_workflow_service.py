@@ -49,7 +49,13 @@ ROLE_PERMISSIONS: Dict[str, List[str]] = {
     "manage_customers": ["Owner", "Sales"],
     "manage_production": ["Owner", "Project Manager"],
     "manage_deliveries": ["Owner", "Project Manager"],
-    "record_payment": ["Owner"],
+    "record_payment": ["Owner", "Sales"],  # Sales: own customers only (checked in the endpoint)
+    "reverse_payment": ["Owner"],
+    "void_invoice": ["Owner"],
+    "confirm_deposit": ["Owner", "Sales"],
+    "cancel_order": ["Owner", "Sales"],
+    "amend_order": ["Owner", "Sales"],
+    "manage_followups": ["Owner", "Sales"],
     "send_reminder": ["Owner", "Sales"],
     "export_invoices": ["Owner"],
     "manage_settings": ["Owner"],
@@ -234,16 +240,25 @@ def quotation_effective_status(q: Quotation, ref_date: Optional[str] = None) -> 
     return q.status
 
 
+def live_invoices(invs) -> List[Invoice]:
+    """Invoices that still count (voided ones are kept for audit only)."""
+    return [i for i in invs if not getattr(i, "voided", False)]
+
+
 def invoice_paid_amount(inv: Invoice) -> float:
     return r2(sum(float(p.amount or 0.0) for p in inv.payments))
 
 
 def invoice_balance(inv: Invoice) -> float:
+    if getattr(inv, "voided", False):
+        return 0.0
     return r2(max(0.0, float(inv.amount or 0.0) - invoice_paid_amount(inv)))
 
 
 def invoice_status(inv: Invoice, ref_date: Optional[str] = None) -> str:
     ref = ref_date or today_str()
+    if getattr(inv, "voided", False):
+        return "Void"
     paid = invoice_paid_amount(inv)
     if paid >= float(inv.amount or 0.0) - 0.005:
         return "Paid"
@@ -255,17 +270,17 @@ def invoice_status(inv: Invoice, ref_date: Optional[str] = None) -> str:
 
 
 def invoice_days_overdue(inv: Invoice, ref_date: Optional[str] = None) -> int:
-    if invoice_status(inv, ref_date) == "Paid":
+    if invoice_status(inv, ref_date) in ("Paid", "Void"):
         return 0
     return max(0, diff_days(ref_date or today_str(), inv.due_date))
 
 
 def so_billed_amount(so: SalesOrder) -> float:
-    return r2(sum(float(i.amount or 0.0) for i in so.invoices))
+    return r2(sum(float(i.amount or 0.0) for i in live_invoices(so.invoices)))
 
 
 def so_paid_amount(so: SalesOrder) -> float:
-    return r2(sum(invoice_paid_amount(i) for i in so.invoices))
+    return r2(sum(invoice_paid_amount(i) for i in live_invoices(so.invoices)))
 
 
 def so_delivery_percent(so: SalesOrder) -> int:
@@ -277,7 +292,7 @@ def so_delivery_percent(so: SalesOrder) -> int:
 
 
 def is_deposit_paid(so: SalesOrder) -> bool:
-    order_invs = [i for i in so.invoices if i.milestone_trigger == "order"]
+    order_invs = [i for i in live_invoices(so.invoices) if i.milestone_trigger == "order"]
     if not order_invs:
         return True
     return all(invoice_status(i) == "Paid" for i in order_invs)
@@ -297,7 +312,7 @@ def so_effective_status(so: SalesOrder) -> str:
     elif any_delivered:
         st = "Partially Delivered"
     elif so.stage == "Confirmed":
-        st = "Ready to Produce" if is_deposit_paid(so) else "Waiting Deposit"
+        st = "Ready to Produce" if (is_deposit_paid(so) or so.deposit_confirmed) else "Waiting Deposit"
     else:
         st = so.stage
 
@@ -307,9 +322,24 @@ def so_effective_status(so: SalesOrder) -> str:
     return st
 
 
+def deposit_confirm_rule(rating: str, user_role: str, has_paid_history: bool = True) -> Dict:
+    """Who may release the deposit gate before the deposit is actually paid.
+
+    Trusted payers (A/B) can be released by their salesperson; New/C/D customers must
+    really pay first. The Owner can always override.
+    """
+    if user_role == "Owner":
+        return {"allowed": True, "hint": "Owner override"}
+    if not has_paid_history:
+        return {"allowed": False, "hint": "New customer – no paid invoices yet, deposit must be paid before production"}
+    if rating in ("A", "B"):
+        return {"allowed": True, "hint": f"Rating {rating} – trusted payer, deposit can be released"}
+    return {"allowed": False, "hint": f"Rating {rating} – deposit must be paid before production"}
+
+
 def compute_customer_stats(customer: Customer, ref_date: Optional[str] = None) -> Dict:
     ref = ref_date or today_str()
-    invs = customer.invoices or []
+    invs = live_invoices(customer.invoices or [])
     outstanding = r2(sum(invoice_balance(i) for i in invs))
     overdue = r2(sum(invoice_balance(i) for i in invs if invoice_status(i, ref) == "Overdue"))
     total_sales = r2(
@@ -343,7 +373,7 @@ def compute_customer_stats(customer: Customer, ref_date: Optional[str] = None) -
 
     avg_late = r2(sum(lates) / len(lates)) if lates else 0.0
     worst = max(max_open, avg_late)
-    if not invs:
+    if not invs or (paid_cnt == 0 and worst == 0):  # no paid history and nothing overdue yet
         grade = "New"
     elif worst > 30:
         grade = "D"
@@ -389,10 +419,10 @@ def bill_for_trigger(
             continue
         amt = r2(grand_total * (ms["percent"] / 100.0) * ratio)
         if trigger != "delivery":
-            if any(i.milestone_index == idx for i in so.invoices):
+            if any(i.milestone_index == idx for i in live_invoices(so.invoices)):
                 continue
         else:
-            already = r2(sum(float(i.amount or 0.0) for i in so.invoices if i.milestone_index == idx))
+            already = r2(sum(float(i.amount or 0.0) for i in live_invoices(so.invoices) if i.milestone_index == idx))
             cap = r2(grand_total * (ms["percent"] / 100.0))
             if ratio >= 0.999 or already + amt > cap:
                 amt = r2(cap - already)

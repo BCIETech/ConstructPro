@@ -15,6 +15,7 @@ from app.api.v1 import (
     delivery_notes,
     invoices,
     sales_dashboard,
+    sales_search,
 )
 
 api_router = APIRouter()
@@ -39,3 +40,4 @@ api_router.include_router(delivery_notes.router, prefix="/delivery-notes", tags=
 api_router.include_router(invoices.invoices_router, prefix="/invoices", tags=["Phase 1 - Invoices"])
 api_router.include_router(invoices.payments_router, prefix="/payments", tags=["Phase 1 - Payments"])
 api_router.include_router(sales_dashboard.router, prefix="/sales-dashboard", tags=["Phase 1 - Dashboard"])
+api_router.include_router(sales_search.router, prefix="/search", tags=["Phase 1 - Search"])

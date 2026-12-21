@@ -45,9 +45,6 @@ export const DeliveryNotesView: React.FC = () => {
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
       <div style={{ marginBottom: '16px' }}>
         <h1 style={{ fontSize: '21px', fontWeight: 700 }}>Delivery Notes</h1>
-        <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-          Supports partial delivery. Customer signs on delivery → final invoice is generated automatically.
-        </p>
       </div>
 
       <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden' }}>

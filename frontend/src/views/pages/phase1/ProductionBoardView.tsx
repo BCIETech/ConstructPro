@@ -152,9 +152,6 @@ export const ProductionBoardView: React.FC = () => {
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
       <div style={{ marginBottom: '16px' }}>
         <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{isProdRole ? 'Production Board' : 'Production Status'}</h1>
-        <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-          Workshop updates: start production → ready for delivery → out for delivery → delivered.
-        </p>
       </div>
 
       {error && <div style={{ marginBottom: '12px', color: 'var(--erp-text-error)', fontWeight: 600 }}>{error}</div>}

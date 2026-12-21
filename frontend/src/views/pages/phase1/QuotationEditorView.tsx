@@ -255,9 +255,6 @@ export const QuotationEditorView: React.FC = () => {
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
         <div>
           <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{quoteTitle}</h1>
-          <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-            Width × height in mm → system calculates m² automatically. Kitchen/wardrobe use length (m).
-          </p>
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
           <button

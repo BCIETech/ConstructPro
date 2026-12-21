@@ -1,10 +1,11 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Plus, Bell, Truck } from 'lucide-react';
+import { Bell, Truck } from 'lucide-react';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
 import { PaymentRatingBadge } from '../../components/PaymentRatingBadge';
+import { FollowUpsCard } from '../../components/FollowUpsCard';
 import { fmtDate, fmtMoney } from '../../../models/salesPhase1';
 import type { TargetQuotaSummary } from '../../../models/salesPhase1';
 
@@ -144,7 +145,7 @@ export const ScoreboardTable: React.FC<{ summary: TargetQuotaSummary }> = ({ sum
 };
 
 export const Phase1DashboardView: React.FC = () => {
-  const { role, currentUser, can } = useAuth();
+  const { role, currentUser } = useAuth();
   const navigate = useNavigate();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -193,20 +194,12 @@ export const Phase1DashboardView: React.FC = () => {
       <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
           <div>
-            <h1 style={{ fontSize: '21px', fontWeight: 700 }}>Good morning, {data.user_name}</h1>
-            <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-              Your target, your quotations to follow up, and your customers&apos; orders.
-            </p>
+            <h1 style={{ fontSize: '21px', fontWeight: 700 }}>Report</h1>
           </div>
-          {can('manage_quotes') && (
-            <button type="button" className="erp-btn erp-btn-primary" onClick={() => navigate({ to: '/quotations/new' })}>
-              <Plus size={15} /> New Quotation
-            </button>
-          )}
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
-          <KpiCard label={`My target – ${target_summary.month_label}`} value={fmtMoney(me?.quota || 0)} />
+          <KpiCard label={`Target – ${target_summary.month_label}`} value={fmtMoney(me?.quota || 0)} />
           <KpiCard
             label="Achieved"
             value={fmtMoney(me?.achieved || 0)}
@@ -215,12 +208,14 @@ export const Phase1DashboardView: React.FC = () => {
           />
           <KpiCard label="Still needed" value={fmtMoney(target_summary.gap)} sub={`forecast ${fmtMoney(me?.forecast || 0)}`} />
           <KpiCard
-            label="My customers overdue"
+            label="Customers overdue"
             value={String(data.overdue_customers.length)}
             sub={`${fmtMoney(data.overdue_customers.reduce((s, c) => s + c.overdue, 0))} to chase`}
             tone={data.overdue_customers.length ? 'red' : ''}
           />
         </div>
+
+        <FollowUpsCard />
 
         {me && (
           <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', padding: '16px', marginTop: '16px' }}>
@@ -272,7 +267,7 @@ export const Phase1DashboardView: React.FC = () => {
 
           <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden' }}>
             <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--erp-border)', fontWeight: 700 }}>
-              My customers&apos; orders ({data.open_orders.length})
+              Customers&apos; orders ({data.open_orders.length})
             </div>
             <table className="erp-table">
               <thead>
@@ -341,15 +336,7 @@ export const Phase1DashboardView: React.FC = () => {
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
         <div>
           <h1 style={{ fontSize: '21px', fontWeight: 700 }}>Dashboard</h1>
-          <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-            Sales-to-cash overview for Wattana Glass &amp; Aluminium
-          </p>
         </div>
-        {can('manage_quotes') && (
-          <button type="button" className="erp-btn erp-btn-primary" onClick={() => navigate({ to: '/quotations/new' })}>
-            <Plus size={15} /> New Quotation
-          </button>
-        )}
       </div>
 
       {/* 5 KPI Cards */}

@@ -83,6 +83,26 @@ def init_db(retries: int = 10, delay: int = 2):
                         if col_name not in existing_cols:
                             conn.execute(text(f"ALTER TABLE quotations ADD COLUMN {col_name} {col_def}"))
 
+                for tbl, cols in {
+                    "sales_orders": [
+                        ("customer_po_number", "VARCHAR(100)"),
+                        ("deposit_confirmed", "BOOLEAN DEFAULT FALSE"),
+                        ("deposit_confirmed_by", "VARCHAR(100)"),
+                        ("deposit_confirm_note", "VARCHAR(255)"),
+                        ("revision", "INTEGER DEFAULT 0"),
+                        ("cancel_reason", "VARCHAR(255)"),
+                    ],
+                    "invoices": [
+                        ("voided", "BOOLEAN DEFAULT FALSE"),
+                        ("void_reason", "VARCHAR(255)"),
+                    ],
+                }.items():
+                    if tbl in table_names:
+                        have = [c["name"] for c in inspector.get_columns(tbl)]
+                        for col_name, col_def in cols:
+                            if col_name not in have:
+                                conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN {col_name} {col_def}"))
+
                 if "app_users" in table_names:
                     user_count = conn.execute(text("SELECT count(*) FROM app_users")).scalar()
                     if user_count == 0:

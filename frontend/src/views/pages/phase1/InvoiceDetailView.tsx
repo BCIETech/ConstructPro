@@ -7,6 +7,7 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { PaymentRatingBadge } from '../../components/PaymentRatingBadge';
 import { PrintDocumentModal, type PrintDocPayload } from '../../components/PrintDocumentModal';
 import { Modal } from '../../components/Modal';
+import { ReasonModal } from '../../components/ReasonModal';
 import { fmtDate, fmtMoney, todayYmd } from '../../../models/salesPhase1';
 import type { SalesInvoice } from '../../../models/salesPhase1';
 import type { CompanyProfile } from '../../../models/types';
@@ -33,6 +34,8 @@ export const InvoiceDetailView: React.FC = () => {
   const [payMethod, setPayMethod] = useState('ABA Bank');
   const [payRef, setPayRef] = useState('');
   const [busy, setBusy] = useState(false);
+  const [voidOpen, setVoidOpen] = useState(false);
+  const [reversing, setReversing] = useState<number | null>(null);
 
   // Reminder modal
   const [remindOpen, setRemindOpen] = useState(false);
@@ -164,12 +167,15 @@ export const InvoiceDetailView: React.FC = () => {
           <button type="button" className="erp-btn" onClick={() => setPrintDoc({ kind: 'invoice', data: inv })}>
             <Printer size={14} /> Print invoice
           </button>
-          {inv.status !== 'Paid' && can('send_reminder') && (
+          {can('void_invoice') && !inv.voided && inv.payments.length === 0 && (
+            <button type="button" className="erp-btn erp-btn-danger" onClick={() => setVoidOpen(true)}>Void invoice</button>
+          )}
+          {inv.status !== 'Paid' && inv.status !== 'Void' && can('send_reminder') && (
             <button type="button" className="erp-btn" onClick={openReminder}>
               <Bell size={14} /> Payment reminder
             </button>
           )}
-          {inv.status !== 'Paid' && can('record_payment') && (
+          {inv.status !== 'Paid' && inv.status !== 'Void' && can('record_payment') && (
             <button type="button" className="erp-btn erp-btn-primary" onClick={openPayModal}>
               <CreditCard size={14} /> Record Payment
             </button>
@@ -177,6 +183,11 @@ export const InvoiceDetailView: React.FC = () => {
         </div>
       </div>
 
+      {inv.voided && <div style={{ marginBottom: '12px', color: 'var(--erp-text-error)', fontWeight: 600 }}>Void: {inv.void_reason}</div>}
+      <ReasonModal isOpen={voidOpen} title={`Void ${inv.invoice_number}`} hint="The invoice stays on record but no longer counts as money owed." confirmText="Void invoice" danger
+        onClose={() => setVoidOpen(false)} onSubmit={async reason => { await api.post(`/invoices/${inv.id}/void`, { reason }); await load(); }} />
+      <ReasonModal isOpen={reversing !== null} title="Reverse payment" hint="Use this when a payment was recorded by mistake. The receipt and your reason stay in the activity log." confirmText="Reverse payment" danger
+        onClose={() => setReversing(null)} onSubmit={async reason => { await api.post(`/payments/${reversing}/reverse`, { reason }); await load(); }} />
       {error && <div style={{ marginBottom: '12px', color: 'var(--erp-text-error)', fontWeight: 600 }}>{error}</div>}
       {notice && <div style={{ marginBottom: '12px', color: '#16a34a', fontWeight: 600 }}>{notice}</div>}
 
@@ -279,6 +290,11 @@ export const InvoiceDetailView: React.FC = () => {
                       >
                         <Printer size={13} />
                       </button>
+                      {can('reverse_payment') && (
+                        <button type="button" className="erp-btn erp-btn-danger" style={{ padding: '4px 8px', marginLeft: 6 }} onClick={() => setReversing(p.id)} title="Reverse this payment">
+                          Reverse
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))

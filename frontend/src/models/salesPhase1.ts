@@ -169,6 +169,14 @@ export interface SalesOrder {
   vat_enabled: boolean;
   stage: string;
   status: string;
+  customer_po_number?: string | null;
+  revision?: number;
+  cancel_reason?: string | null;
+  deposit_confirmed?: boolean;
+  deposit_confirmed_by?: string | null;
+  deposit_confirm_note?: string | null;
+  deposit_confirm_allowed?: boolean;
+  deposit_confirm_hint?: string;
   deposit_paid: boolean;
   delivery_pct: number;
   prod_start_date?: string | null;
@@ -286,6 +294,9 @@ export interface SalesInvoice {
   balance: number;
   status: string;
   days_overdue: number;
+  customer_po_number?: string | null;
+  voided?: boolean;
+  void_reason?: string | null;
   payments: SalesPayment[];
 }
 
@@ -310,6 +321,16 @@ export interface TargetQuotaSummary {
   forecast: number;
   gap: number;
   scoreboard: SalespersonScore[];
+}
+
+export interface TargetHistoryMonth {
+  month: string;
+  month_label: string;
+  is_current?: boolean;
+  team_target: number;
+  achieved: number;
+  pct: number;
+  people: Array<{ username: string; full_name: string; quota: number; achieved: number }>;
 }
 
 export interface NavCounts {
