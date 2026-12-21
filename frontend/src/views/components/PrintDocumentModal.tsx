@@ -328,7 +328,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
               )}
               {doc.data.vat_enabled && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px' }}>
-                  <span>VAT 10%</span>
+                  <span>VAT {doc.data.vat_percent ?? 10}%</span>
                   <b>{fmtMoney(doc.data.vat_amount)}</b>
                 </div>
               )}

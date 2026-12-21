@@ -124,7 +124,10 @@ export const SalesOrdersView: React.FC = () => {
                           <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)' }}>{o.customer_company}</div>
                         )}
                       </td>
-                      <td style={{ fontFamily: 'var(--erp-mono-font)', fontSize: '12.5px' }}>{o.quotation_number || '–'}</td>
+                      <td style={{ fontFamily: 'var(--erp-mono-font)', fontSize: '12.5px', whiteSpace: 'nowrap' }}>
+                        {o.quotation_number || '–'}
+                        {o.quotation_number && <StatusBadge status="Won" style={{ marginLeft: '8px' }} />}
+                      </td>
                       <td>
                         <div style={{ height: '7px', borderRadius: '6px', backgroundColor: '#eef2f7', overflow: 'hidden' }}>
                           <div

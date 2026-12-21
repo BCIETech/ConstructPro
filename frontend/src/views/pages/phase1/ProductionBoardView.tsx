@@ -4,12 +4,13 @@ import { Play, Truck, Check } from 'lucide-react';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
-import { Modal } from '../../components/Modal';
+import { FormDialog, FormField } from '../../components/FormDialog';
 import { fmtDate, fmtMoney, todayYmd } from '../../../models/salesPhase1';
 import type { SalesOrder } from '../../../models/salesPhase1';
 
 import { AppSelect } from '@/components/ui/app-select';
 import { Input } from '@/components/ui/input';
+import { DatePicker } from '@/components/ui/date-picker';
 const COLUMNS = [
   'Waiting Deposit',
   'Ready to Produce',
@@ -348,74 +349,65 @@ export const ProductionBoardView: React.FC = () => {
       )}
 
       {/* Plan Delivery Modal */}
-      <Modal
-        isOpen={Boolean(planOrder)}
-        onClose={() => setPlanOrder(null)}
-        title={`Plan Delivery – ${planOrder?.order_number || ''}`}
-        maxWidth="460px"
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Delivery date</label>
-            <Input className="erp-input" type="date" value={dnDate} onChange={e => setDnDate(e.target.value)} />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Driver</label>
-            <AppSelect className="erp-input" value={dnDriver} onChange={e => setDnDriver(e.target.value)}>
+      {planOrder && (
+        <FormDialog
+          isOpen
+          onClose={() => setPlanOrder(null)}
+          title={`Plan Delivery – ${planOrder.order_number}`}
+          columns={1}
+          saving={busy}
+          error={error}
+          submitText="Create Delivery Note"
+          submitVariant="success"
+          onSubmit={e => {
+            e.preventDefault();
+            handlePlanDelivery();
+          }}
+        >
+          <FormField label="Delivery date">
+            <DatePicker value={dnDate} onChange={setDnDate} />
+          </FormField>
+          <FormField label="Driver">
+            <AppSelect value={dnDriver} onChange={e => setDnDriver(e.target.value)}>
               <option>Vannak</option>
               <option>Pisey</option>
               <option>Customer pick-up</option>
             </AppSelect>
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Vehicle</label>
-            <AppSelect className="erp-input" value={dnVehicle} onChange={e => setDnVehicle(e.target.value)}>
+          </FormField>
+          <FormField label="Vehicle">
+            <AppSelect value={dnVehicle} onChange={e => setDnVehicle(e.target.value)}>
               <option>2BA-4521</option>
               <option>2AT-1180</option>
               <option>–</option>
             </AppSelect>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
-            <button type="button" className="erp-btn" onClick={() => setPlanOrder(null)}>
-              Cancel
-            </button>
-            <button type="button" className="erp-btn erp-btn-primary" disabled={busy} onClick={handlePlanDelivery}>
-              {busy ? 'Scheduling...' : 'Create Delivery Note'}
-            </button>
-          </div>
-        </div>
-      </Modal>
+          </FormField>
+        </FormDialog>
+      )}
 
       {/* Confirm Delivered Modal */}
-      <Modal
-        isOpen={Boolean(confirmDnId)}
-        onClose={() => setConfirmDnId(null)}
-        title="Confirm Delivery"
-        maxWidth="460px"
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Received by (name) *</label>
-            <Input
-              className="erp-input"
-              value={receivedBy}
-              onChange={e => setReceivedBy(e.target.value)}
-            />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>Delivered date</label>
-            <Input className="erp-input" type="date" value={deliveredDate} onChange={e => setDeliveredDate(e.target.value)} />
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
-            <button type="button" className="erp-btn" onClick={() => setConfirmDnId(null)}>
-              Cancel
-            </button>
-            <button type="button" className="erp-btn erp-btn-primary" disabled={busy} onClick={handleConfirmDelivered}>
-              {busy ? 'Confirming...' : 'Confirm Delivered'}
-            </button>
-          </div>
-        </div>
-      </Modal>
+      {confirmDnId && (
+        <FormDialog
+          isOpen
+          onClose={() => setConfirmDnId(null)}
+          title="Confirm Delivery"
+          columns={1}
+          saving={busy}
+          error={error}
+          submitText="Confirm Delivered"
+          submitVariant="success"
+          onSubmit={e => {
+            e.preventDefault();
+            handleConfirmDelivered();
+          }}
+        >
+          <FormField label="Received by (name)" required>
+            <Input value={receivedBy} onChange={e => setReceivedBy(e.target.value)} />
+          </FormField>
+          <FormField label="Delivered date">
+            <DatePicker value={deliveredDate} onChange={setDeliveredDate} />
+          </FormField>
+        </FormDialog>
+      )}
     </div>
   );
 };

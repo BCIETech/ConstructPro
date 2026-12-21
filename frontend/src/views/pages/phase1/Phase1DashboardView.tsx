@@ -6,7 +6,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
 import { PaymentRatingBadge } from '../../components/PaymentRatingBadge';
 import { FollowUpsCard } from '../../components/FollowUpsCard';
-import { fmtDate, fmtMoney } from '../../../models/salesPhase1';
+import { fmtDate, fmtMoney, quoteStatusLabel } from '../../../models/salesPhase1';
 import type { TargetQuotaSummary } from '../../../models/salesPhase1';
 
 interface DashboardData {
@@ -256,7 +256,7 @@ export const Phase1DashboardView: React.FC = () => {
                       <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtMoney(q.total)}</td>
                       <td style={{ color: q.status === 'Expired' ? '#dc2626' : undefined }}>{fmtDate(q.valid_until_date)}</td>
                       <td>
-                        <StatusBadge status={q.status} />
+                        <StatusBadge status={quoteStatusLabel(q.status)} />
                       </td>
                     </tr>
                   ))
