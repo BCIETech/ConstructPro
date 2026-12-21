@@ -9,7 +9,7 @@ import type { TargetHistoryMonth, TargetQuotaSummary } from '../../../models/sal
 import { Input } from '@/components/ui/input';
 import { MonthPicker, type MonthYear } from '@/components/ui/month-picker';
 export const TargetQuotaView: React.FC = () => {
-  const { role, currentUser, can } = useAuth();
+  const { currentUser, can } = useAuth();
   const [summary, setSummary] = useState<TargetQuotaSummary | null>(null);
   const [quotas, setQuotas] = useState<Record<string, number>>({});
   const [saving, setSaving] = useState(false);
@@ -75,11 +75,8 @@ export const TargetQuotaView: React.FC = () => {
 
   return (
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
-      <div style={{ marginBottom: '16px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-          <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{role === 'Sales' ? 'Target' : 'Target & Quota'}</h1>
-          <MonthPicker value={filter} onChange={setFilter} maxYear={new Date().getFullYear()} />
-        </div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '16px' }}>
+        <MonthPicker value={filter} onChange={setFilter} maxYear={new Date().getFullYear()} />
       </div>
 
       <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden' }}>

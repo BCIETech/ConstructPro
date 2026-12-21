@@ -192,12 +192,6 @@ export const Phase1DashboardView: React.FC = () => {
     const me = target_summary.scoreboard[0];
     return (
       <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
-        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-          <div>
-            <h1 style={{ fontSize: '21px', fontWeight: 700 }}>Report</h1>
-          </div>
-        </div>
-
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
           <KpiCard label={`Target – ${target_summary.month_label}`} value={fmtMoney(me?.quota || 0)} />
           <KpiCard
@@ -333,12 +327,6 @@ export const Phase1DashboardView: React.FC = () => {
   // --- OWNER: FULL DASHBOARD ---
   return (
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
-      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-        <div>
-          <h1 style={{ fontSize: '21px', fontWeight: 700 }}>Dashboard</h1>
-        </div>
-      </div>
-
       {/* 5 KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '14px' }}>
         <KpiCard label="Sales orders (last 30 days)" value={fmtMoney(kpis.sales_30d)} sub={`${kpis.orders_30d_count} orders`} />

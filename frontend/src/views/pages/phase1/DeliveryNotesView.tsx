@@ -43,10 +43,6 @@ export const DeliveryNotesView: React.FC = () => {
 
   return (
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
-      <div style={{ marginBottom: '16px' }}>
-        <h1 style={{ fontSize: '21px', fontWeight: 700 }}>Delivery Notes</h1>
-      </div>
-
       <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden' }}>
         <div style={{ display: 'flex', gap: '10px', padding: '12px', borderBottom: '1px solid var(--erp-border)', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', flex: 1, minWidth: '200px', maxWidth: '360px' }}>
@@ -54,7 +50,7 @@ export const DeliveryNotesView: React.FC = () => {
             <Input
               className="erp-input"
               style={{ paddingLeft: '32px' }}
-              placeholder="Search delivery note..."
+              placeholder="Search delivery note, order, customer, or driver"
               value={search}
               onChange={e => setSearch(e.target.value)}
             />
@@ -66,7 +62,7 @@ export const DeliveryNotesView: React.FC = () => {
             onChange={e => setStatusFilter(e.target.value)}
           >
             <option value="">All statuses</option>
-            {['Scheduled', 'Out for Delivery', 'Delivered'].map(s => (
+            {['Scheduled', 'In Transit', 'Delivered'].map(s => (
               <option key={s} value={s}>
                 {s}
               </option>
@@ -106,7 +102,7 @@ export const DeliveryNotesView: React.FC = () => {
                     <td style={{ fontFamily: 'var(--erp-mono-font)', fontSize: '13px' }}>{d.dn_number}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(d.planned_date)}</td>
                     <td>
-                      <div style={{ fontWeight: 700 }}>{d.customer_name}</div>
+                      <div style={{ fontWeight: 500 }}>{d.customer_name}</div>
                       {d.customer_company && d.customer_company !== d.customer_name && (
                         <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)' }}>{d.customer_company}</div>
                       )}

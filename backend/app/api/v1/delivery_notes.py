@@ -170,8 +170,8 @@ def mark_out_for_delivery(
         raise HTTPException(status_code=404, detail="Delivery Note not found")
     if dn.status == "Delivered":
         raise HTTPException(status_code=400, detail="Delivery Note is already delivered")
-    dn.status = "Out for Delivery"
-    log_activity(db, today_str(), f"{dn.dn_number} marked Out for Delivery", f"/deliveries/{dn.id}")
+    dn.status = "In Transit"
+    log_activity(db, today_str(), f"{dn.dn_number} marked In Transit", f"/deliveries/{dn.id}")
     db.commit()
     db.refresh(dn)
     return serialize_dn(db, dn, hide_prices=(current_user.role == "Project Manager"))

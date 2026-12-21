@@ -303,7 +303,7 @@ def so_effective_status(so: SalesOrder) -> str:
         return "Cancelled"
     all_delivered = len(so.lines) > 0 and all((l.delivered_qty or 0) >= (l.quantity or 0) for l in so.lines)
     any_delivered = any((l.delivered_qty or 0) > 0 for l in so.lines)
-    out_for_delivery = any(dn.status == "Out for Delivery" for dn in so.delivery_notes)
+    out_for_delivery = any(dn.status in ("In Transit", "Out for Delivery") for dn in so.delivery_notes)
 
     if all_delivered:
         st = "Delivered"
