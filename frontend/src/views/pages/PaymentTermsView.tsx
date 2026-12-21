@@ -1,3 +1,4 @@
+import { notify } from '../../lib/notify';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   CreditCard,
@@ -16,6 +17,7 @@ import { Input } from '@/components/ui/input';
 const TRIGGER_OPTIONS = [
   'Order confirmed',
   'Production started',
+  'Before delivery',
   'Delivery',
 ];
 
@@ -32,7 +34,7 @@ const DUE_OPTIONS = [
 const DEFAULT_MILESTONES: PaymentTermMilestone[] = [
   { milestone: 'Deposit 30% – before production', trigger: 'Order confirmed', percent: 30, due: '+3 days' },
   { milestone: '50% – production started', trigger: 'Production started', percent: 50, due: '+7 days' },
-  { milestone: 'Final 20% – on delivery', trigger: 'Delivery', percent: 20, due: '+3 days' },
+  { milestone: 'Final 20% – before delivery', trigger: 'Before delivery', percent: 20, due: '+3 days' },
 ];
 
 export const PaymentTermsView: React.FC = () => {
@@ -165,7 +167,7 @@ export const PaymentTermsView: React.FC = () => {
       await api.delete(`/settings/payment-terms/${termId}`);
       setPaymentTerms(prev => prev.filter(t => t.id !== termId));
     } catch (err: any) {
-      alert(err.message || 'Failed to delete payment term');
+      notify.error(err.message || 'Failed to delete payment term');
     } finally {
       setIsDeletingTermId(null);
     }
@@ -446,15 +448,12 @@ export const PaymentTermsView: React.FC = () => {
                         <Input
                           type="text"
                           required
-                          className="erp-input"
-                          style={{ height: '28px', fontSize: '12px' }}
                           value={m.milestone}
                           onChange={e => handleMilestoneChange(idx, 'milestone', e.target.value)}
                         />
                       </td>
                       <td style={{ padding: '6px' }}>
                         <AppSelect
-                          style={{ height: '28px', fontSize: '12px' }}
                           value={m.trigger}
                           onChange={e => handleMilestoneChange(idx, 'trigger', e.target.value)}
                         >
@@ -473,14 +472,13 @@ export const PaymentTermsView: React.FC = () => {
                           max="100"
                           required
                           className="erp-input"
-                          style={{ height: '28px', fontSize: '12px', textAlign: 'center' }}
+                          style={{ textAlign: 'center' }}
                           value={m.percent}
                           onChange={e => handleMilestoneChange(idx, 'percent', Number(e.target.value))}
                         />
                       </td>
                       <td style={{ padding: '6px' }}>
                         <AppSelect
-                          style={{ height: '28px', fontSize: '12px' }}
                           value={m.due}
                           onChange={e => handleMilestoneChange(idx, 'due', e.target.value)}
                         >

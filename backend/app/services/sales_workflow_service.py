@@ -5,7 +5,7 @@ Centralizes:
 - Document numbering (QT/SO/DN/INV/RC-YYMM-###)
 - Billable quantity & document totals calculation (m², m, set, lot; discount %; VAT 10%)
 - Automatic milestone invoicing on order, production, and delivery triggers
-- Deposit-gate enforcement before production can start
+- Payment-gate enforcement: PM cannot move on until the milestone of the current checkpoint is invoiced and paid
 - Automatic customer payment rating (A/B/C/D/New) and credit/aging stats
 - Role-based access control (Owner, Sales, Project Manager)
 """
@@ -14,9 +14,10 @@ import json
 from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 from fastapi import Depends, Header, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.core.database import get_db
+from app.services.telegram_service import queue_notification
 from app.models.entities import (
     ActivityLog,
     AppUser,
@@ -52,7 +53,6 @@ ROLE_PERMISSIONS: Dict[str, List[str]] = {
     "record_payment": ["Owner", "Sales"],  # Sales: own customers only (checked in the endpoint)
     "reverse_payment": ["Owner"],
     "void_invoice": ["Owner"],
-    "confirm_deposit": ["Owner", "Sales"],
     "cancel_order": ["Owner", "Sales"],
     "amend_order": ["Owner", "Sales"],
     "manage_followups": ["Owner", "Sales"],
@@ -151,6 +151,7 @@ def generate_doc_number(db: Session, prefix: str, model, column_name: str, doc_d
 
 def log_activity(db: Session, act_date: str, message: str, target_route: Optional[str] = None) -> None:
     db.add(ActivityLog(activity_date=act_date, message=message, target_route=target_route))
+    queue_notification(message)
 
 
 # --- Line & Document Calculations ---
@@ -195,6 +196,8 @@ def _normalize_trigger(raw: str) -> str:
     low = (raw or "").strip().lower()
     if "prod" in low:
         return "production"
+    if "before" in low:
+        return "pre_delivery"
     if "deliv" in low:
         return "delivery"
     if "install" in low:
@@ -292,11 +295,65 @@ def so_delivery_percent(so: SalesOrder) -> int:
     return int(round((dlv_qty / total_qty) * 100))
 
 
+STAGE_ORDER = {"Confirmed": 0, "In Production": 1, "Ready for Delivery": 2}
+# trigger -> checkpoint stage it belongs to; other triggers (delivery, install) are due once delivered and never block
+TRIGGER_CHECKPOINT = {"order": 0, "production": 1, "pre_delivery": 2}
+
+
+def so_milestones(so: SalesOrder) -> List[Dict]:
+    db = object_session(so)
+    term = db.query(PaymentTerm).filter(PaymentTerm.id == so.payment_term_id).first() if db and so.payment_term_id else None
+    return parse_term_milestones(term)
+
+
+def _milestone_state(so: SalesOrder, idx: int, ms: Dict, grand_total: float) -> Dict:
+    invs = [i for i in live_invoices(so.invoices) if i.milestone_index == idx]
+    plan = r2(grand_total * ms["percent"] / 100.0)
+    invoiced = r2(sum(float(i.amount or 0.0) for i in invs))
+    paid = r2(sum(invoice_paid_amount(i) for i in invs))
+    # a 0% milestone has nothing to invoice, so it must never block
+    ok = plan <= 0 or (bool(invs) and invoiced >= plan - 0.05 and all(invoice_status(i) == "Paid" for i in invs))
+    return {"plan": plan, "invoiced": bool(invs), "invoice_ids": [i.id for i in invs], "paid": paid, "ok": ok}
+
+
+def payment_gate(so: SalesOrder, milestones: List[Dict], hide_prices: bool = False) -> Dict:
+    """Which payment-policy milestones are due at the order's current stage, and do they block the PM.
+
+    Blocked = any milestone whose checkpoint is at/before the current stage (not `delivery`) is not invoiced and paid in full.
+    """
+    stage = STAGE_ORDER.get(so.stage)
+    if stage is None:
+        return {"blocked": False, "checkpoint": so.stage, "message": "", "pending": []}
+    grand_total = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled, so.vat_percent)["grand_total"]
+    any_delivered = any((l.delivered_qty or 0) > 0 for l in so.lines)
+    pending, blocking = [], []
+    for idx, ms in enumerate(milestones):
+        cp = TRIGGER_CHECKPOINT.get(ms["trigger"])
+        due = cp <= stage if cp is not None else any_delivered
+        if not due:
+            continue
+        st = _milestone_state(so, idx, ms, grand_total)
+        if st["ok"]:
+            continue
+        if cp is not None:
+            blocking.append(ms["label"])
+        pending.append({
+            "milestone_index": idx, "label": ms["label"], "trigger": ms["trigger"], "percent": ms["percent"],
+            "amount": None if hide_prices else st["plan"], "invoiced": st["invoiced"], "invoice_ids": st["invoice_ids"],
+            "paid": None if hide_prices else st["paid"],
+            "balance": None if hide_prices else r2(max(0.0, st["plan"] - st["paid"])),
+        })
+    return {
+        "blocked": bool(blocking),
+        "checkpoint": so.stage,
+        "message": f"Waiting for payment – Sales must invoice and collect {', '.join(blocking)} first" if blocking else "",
+        "pending": pending,
+    }
+
+
 def is_deposit_paid(so: SalesOrder) -> bool:
-    order_invs = [i for i in live_invoices(so.invoices) if i.milestone_trigger == "order"]
-    if not order_invs:
-        return True
-    return all(invoice_status(i) == "Paid" for i in order_invs)
+    ms = [m for m in so_milestones(so) if m["trigger"] == "order"]
+    return not payment_gate(so, ms)["pending"]
 
 
 def so_effective_status(so: SalesOrder) -> str:
@@ -313,7 +370,7 @@ def so_effective_status(so: SalesOrder) -> str:
     elif any_delivered:
         st = "Partially Delivered"
     elif so.stage == "Confirmed":
-        st = "Ready to Produce" if (is_deposit_paid(so) or so.deposit_confirmed) else "Waiting Deposit"
+        st = "Waiting Deposit" if payment_gate(so, so_milestones(so))["blocked"] else "Ready to Produce"
     else:
         st = so.stage
 
@@ -321,21 +378,6 @@ def so_effective_status(so: SalesOrder) -> str:
     if st == "Delivered" and so_paid_amount(so) >= grand_total - 0.05:
         return "Closed"
     return st
-
-
-def deposit_confirm_rule(rating: str, user_role: str, has_paid_history: bool = True) -> Dict:
-    """Who may release the deposit gate before the deposit is actually paid.
-
-    Trusted payers (A/B) can be released by their salesperson; New/C/D customers must
-    really pay first. The Owner can always override.
-    """
-    if user_role == "Owner":
-        return {"allowed": True, "hint": "Owner override"}
-    if not has_paid_history:
-        return {"allowed": False, "hint": "New customer – no paid invoices yet, deposit must be paid before production"}
-    if rating in ("A", "B"):
-        return {"allowed": True, "hint": f"Rating {rating} – trusted payer, deposit can be released"}
-    return {"allowed": False, "hint": f"Rating {rating} – deposit must be paid before production"}
 
 
 def compute_customer_stats(customer: Customer, ref_date: Optional[str] = None) -> Dict:

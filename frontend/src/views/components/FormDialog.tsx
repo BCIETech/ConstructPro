@@ -51,14 +51,19 @@ interface FormFieldProps {
   required?: boolean;
   /** Span every column (e.g. address, notes). */
   full?: boolean;
+  /** Shown on the right of the label row (e.g. a shortcut link). */
+  action?: React.ReactNode;
   children: React.ReactNode;
 }
 
-export const FormField: React.FC<FormFieldProps> = ({ label, required, full, children }) => (
+export const FormField: React.FC<FormFieldProps> = ({ label, required, full, action, children }) => (
   <div className={cn('flex flex-col gap-2', full && 'col-span-full')}>
-    <Label className="text-[13px] font-semibold text-foreground">
-      {label}{required && <span className="text-destructive"> *</span>}
-    </Label>
+    <div className="flex items-center justify-between gap-2">
+      <Label className="text-[13px] font-semibold text-foreground">
+        {label}{required && <span className="text-destructive"> *</span>}
+      </Label>
+      {action}
+    </div>
     {children}
   </div>
 );

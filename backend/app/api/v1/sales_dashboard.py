@@ -1,5 +1,7 @@
 """Phase 1 Role-Adaptive Dashboard & Sidebar Badge Counts API."""
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
@@ -14,10 +16,12 @@ from app.services.sales_workflow_service import (
     invoice_balance,
     invoice_days_overdue,
     invoice_status,
+    payment_gate,
     is_sales_role,
     quotation_effective_status,
     r2,
     so_effective_status,
+    so_milestones,
     so_paid_amount,
     today_str,
 )
@@ -49,16 +53,25 @@ def get_nav_counts(
         "production": sum(1 for o in orders if so_effective_status(o) in PROD_COLUMNS),
         "deliveries": sum(1 for d in dns if d.status != "Delivered"),
         "invoices": sum(1 for i in invs if invoice_status(i, today) == "Overdue"),
+        "billing": sum(1 for o in orders if o.stage != "Cancelled" and payment_gate(o, so_milestones(o))["pending"]),
     }
 
 
 @router.get("/overview")
 def get_role_dashboard(
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: AppUser = Depends(get_current_user),
 ):
     today = today_str()
-    month_prefix = today[:7]
+    # Optional period filter (YYYY-MM-DD, inclusive). Without it the dashboard behaves as before:
+    # sales KPI = last 30 days, everything else all-time.
+    ranged = bool(date_from or date_to)
+
+    def in_period(d) -> bool:
+        d = str(d or "")[:10]
+        return bool(d) and (not date_from or d >= date_from) and (not date_to or d <= date_to)
 
     all_customers = db.query(Customer).all()
     all_quotes = db.query(Quotation).all()
@@ -77,15 +90,19 @@ def get_role_dashboard(
         all_pays = [p for p in all_pays if p.invoice and p.invoice.sales_order and p.invoice.sales_order.salesperson == current_user.username]
 
     # KPI metrics
-    last30_orders = [o for o in all_orders if o.stage != "Cancelled" and diff_days(today, o.order_date) <= 30]
+    if ranged:
+        last30_orders = [o for o in all_orders if o.stage != "Cancelled" and in_period(o.order_date)]
+    else:
+        last30_orders = [o for o in all_orders if o.stage != "Cancelled" and diff_days(today, o.order_date) <= 30]
     sales_30d = r2(sum(compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled, o.vat_percent)["grand_total"] for o in last30_orders))
 
     open_quotes = [q for q in all_quotes if quotation_effective_status(q, today) in ("Draft", "Pending Approval", "Sent", "Approved")]
     open_quotes_val = r2(sum(compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled, q.vat_percent)["grand_total"] for q in open_quotes))
     expired_quotes = [q for q in all_quotes if quotation_effective_status(q, today) == "Expired"]
 
-    won_cnt = sum(1 for q in all_quotes if quotation_effective_status(q, today) in ("Converted", "Approved"))
-    lost_cnt = sum(1 for q in all_quotes if quotation_effective_status(q, today) in ("Rejected", "Expired"))
+    outcome_quotes = [q for q in all_quotes if in_period(q.quote_date)] if ranged else all_quotes
+    won_cnt = sum(1 for q in outcome_quotes if quotation_effective_status(q, today) in ("Converted", "Approved"))
+    lost_cnt = sum(1 for q in outcome_quotes if quotation_effective_status(q, today) in ("Rejected", "Expired"))
     win_rate = int(round((won_cnt / (won_cnt + lost_cnt)) * 100)) if (won_cnt + lost_cnt) > 0 else 0
 
     open_invs = [i for i in all_invs if invoice_balance(i) > 0]
@@ -93,7 +110,7 @@ def get_role_dashboard(
     overdue_invs = [i for i in open_invs if invoice_status(i, today) == "Overdue"]
     overdue_total = r2(sum(invoice_balance(i) for i in overdue_invs))
     deposit_waiting_invs = [i for i in open_invs if i.milestone_trigger == "order"]
-    month_receipts = [p for p in all_pays if (p.payment_date or "").startswith(month_prefix)]
+    month_receipts = [p for p in all_pays if (in_period(p.payment_date) if ranged else (p.payment_date or "").startswith(today[:7]))]
 
     # Receivables aging
     aging = [
@@ -137,7 +154,7 @@ def get_role_dashboard(
         {"label": "Orders in progress", "count": sum(1 for o in all_orders if so_effective_status(o) not in ("Closed", "Delivered", "Cancelled")), "route": "/orders"},
         {"label": "Deliveries scheduled", "count": len(upcoming_dns), "route": "/deliveries"},
         {"label": "Unpaid invoices", "count": len(open_invs), "route": "/invoices"},
-        {"label": "Receipts this month", "count": len(month_receipts), "route": "/payments"},
+        {"label": "Receipts" if ranged else "Receipts this month", "count": len(month_receipts), "route": "/payments"},
     ]
 
     def _inv_row(inv: Invoice):
@@ -172,12 +189,13 @@ def get_role_dashboard(
             "status": quotation_effective_status(q, today),
         }
         for q in sorted(open_quotes + expired_quotes, key=lambda x: x.valid_until_date or "")
+        if not ranged or in_period(q.quote_date)
     ]
 
     open_orders = []
     for o in all_orders:
         st = so_effective_status(o)
-        if st in ("Closed", "Cancelled"):
+        if st in ("Closed", "Cancelled") or (ranged and not in_period(o.order_date)):
             continue
         tot = compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled, o.vat_percent)["grand_total"]
         paid_pct = int(round((so_paid_amount(o) / tot) * 100)) if tot > 0 else 0
@@ -193,6 +211,7 @@ def get_role_dashboard(
 
     return {
         "role": current_user.role,
+        "period": {"from": date_from, "to": date_to},
         "user_name": current_user.full_name,
         "kpis": {
             "sales_30d": sales_30d,

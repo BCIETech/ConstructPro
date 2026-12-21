@@ -89,11 +89,11 @@ export const DeliveryNoteDetailView: React.FC = () => {
 
   return (
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <button type="button" className="erp-btn" onClick={() => navigate({ to: '/deliveries' })}>
-            <ArrowLeft size={14} /> Delivery Notes
-          </button>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
+        <button type="button" className="erp-btn" onClick={() => navigate({ to: '/deliveries' })}>
+          <ArrowLeft size={14} /> Delivery Notes
+        </button>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           <button type="button" className="erp-btn" onClick={() => setPrintOpen(true)}>
             <Printer size={14} /> Print delivery note
           </button>

@@ -149,6 +149,23 @@ export interface SalesQuotation {
   schedule: MilestoneScheduleItem[];
 }
 
+export type PaymentGate = {
+  blocked: boolean;
+  checkpoint: string;
+  message: string;
+  pending: {
+    milestone_index: number;
+    label: string;
+    trigger: string;
+    percent: number;
+    amount: number | null;
+    invoiced: boolean;
+    invoice_ids: number[];
+    paid: number | null;
+    balance: number | null;
+  }[];
+};
+
 export interface SalesOrder {
   id: number;
   order_number: string;
@@ -174,11 +191,7 @@ export interface SalesOrder {
   customer_po_number?: string | null;
   revision?: number;
   cancel_reason?: string | null;
-  deposit_confirmed?: boolean;
-  deposit_confirmed_by?: string | null;
-  deposit_confirm_note?: string | null;
-  deposit_confirm_allowed?: boolean;
-  deposit_confirm_hint?: string;
+  payment_gate?: PaymentGate;
   deposit_paid: boolean;
   delivery_pct: number;
   prod_start_date?: string | null;
@@ -319,6 +332,7 @@ export interface TargetQuotaSummary {
   month_label: string;
   pace_pct: number;
   team_target: number;
+  team_target_custom?: number | null;
   achieved: number;
   forecast: number;
   gap: number;
@@ -330,6 +344,7 @@ export interface TargetHistoryMonth {
   month_label: string;
   is_current?: boolean;
   team_target: number;
+  team_target_custom?: number | null;
   achieved: number;
   pct: number;
   people: Array<{ username: string; full_name: string; quota: number; achieved: number }>;
@@ -340,6 +355,7 @@ export interface NavCounts {
   production: number;
   deliveries: number;
   invoices: number;
+  billing: number;
 }
 
 export function fmtMoney(n?: number | null): string {
@@ -353,6 +369,16 @@ export function fmtDate(s?: string | null): string {
   if (parts.length !== 3 || parts.some(isNaN)) return s;
   const d = new Date(parts[0], parts[1] - 1, parts[2]);
   return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+/** Due date of a payment milestone: the invoice's date once invoiced, else an exact (order) or estimated (~) date. */
+export function milestoneDueText(m: MilestoneScheduleItem, baseDate: string, deliveryDate?: string | null): string {
+  const inv = m.invoices.map(i => i.due_date).sort()[0];
+  if (inv) return fmtDate(inv);
+  if (m.trigger === 'order') return fmtDate(addDaysYmd(baseDate, m.days || 0));
+  // shortcut: later milestones start at an unknown future date, so estimate from the order date (production) or requested delivery (delivery stages)
+  const base = m.trigger === 'production' ? baseDate : deliveryDate || baseDate;
+  return `~${fmtDate(addDaysYmd(base, m.days || 0))}`;
 }
 
 export function todayYmd(): string {

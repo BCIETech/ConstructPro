@@ -9,7 +9,6 @@ import type { SalesQuotation } from '../../../models/salesPhase1';
 
 import { AppSelect } from '@/components/ui/app-select';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
 import { QuotationFormDialog } from '../../components/QuotationFormDialog';
 export const Phase1QuotationsView: React.FC = () => {
   const { currentUser, can } = useAuth();
@@ -48,7 +47,7 @@ export const Phase1QuotationsView: React.FC = () => {
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
       {can('manage_quotes') && (
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '16px' }}>
-          <button type="button" className="erp-btn erp-btn-primary" onClick={() => navigate({ to: '/quotations/new' })}>
+          <button type="button" className="erp-btn erp-btn-primary" onClick={() => setCreating(true)}>
             <Plus size={15} /> New Quotation
           </button>
         </div>

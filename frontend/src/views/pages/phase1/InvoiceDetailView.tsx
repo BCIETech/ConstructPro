@@ -1,3 +1,4 @@
+import { notify } from '../../../lib/notify';
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
 import { Printer, Bell, CreditCard } from 'lucide-react';
@@ -24,7 +25,6 @@ export const InvoiceDetailView: React.FC = () => {
   const [company, setCompany] = useState<CompanyProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [printDoc, setPrintDoc] = useState<PrintDocPayload | null>(null);
 
   // Payment modal
@@ -90,7 +90,7 @@ export const InvoiceDetailView: React.FC = () => {
         reference: payRef,
       });
       setPayOpen(false);
-      setNotice(`Receipt ${res.receipt_number} saved.`);
+      notify.success(`Receipt ${res.receipt_number} saved.`);
       await refreshNavCounts();
       await load();
     } catch (err: any) {
@@ -133,7 +133,7 @@ export const InvoiceDetailView: React.FC = () => {
       // ignore
     }
     setRemindOpen(false);
-    setNotice('Reminder message copied – paste into Telegram or SMS.');
+    notify.success('Reminder message copied – paste into Telegram or SMS.');
   };
 
   if (loading) {
@@ -157,13 +157,13 @@ export const InvoiceDetailView: React.FC = () => {
           <button type="button" className="erp-btn" onClick={() => setPrintDoc({ kind: 'invoice', data: inv })}>
             <Printer size={14} /> Print invoice
           </button>
-          {can('void_invoice') && !inv.voided && inv.payments.length === 0 && (
-            <button type="button" className="erp-btn" style={{ backgroundColor: '#dc2626', borderColor: '#dc2626', color: '#ffffff' }} onClick={() => setVoidOpen(true)}>Void invoice</button>
-          )}
           {inv.status !== 'Paid' && inv.status !== 'Void' && can('send_reminder') && (
             <button type="button" className="erp-btn" onClick={openReminder}>
               <Bell size={14} /> Payment reminder
             </button>
+          )}
+          {can('void_invoice') && !inv.voided && inv.payments.length === 0 && (
+            <button type="button" className="erp-btn" style={{ backgroundColor: '#dc2626', borderColor: '#dc2626', color: '#ffffff' }} onClick={() => setVoidOpen(true)}>Void invoice</button>
           )}
           {inv.status !== 'Paid' && inv.status !== 'Void' && can('record_payment') && (
             <button type="button" className="erp-btn" style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', color: '#ffffff' }} onClick={openPayModal}>
@@ -179,7 +179,6 @@ export const InvoiceDetailView: React.FC = () => {
       <ReasonModal isOpen={reversing !== null} title="Reverse payment" hint="Use this when a payment was recorded by mistake. The receipt and your reason stay in the activity log." confirmText="Reverse payment" danger
         onClose={() => setReversing(null)} onSubmit={async reason => { await api.post(`/payments/${reversing}/reverse`, { reason }); await load(); }} />
       {error && <div style={{ marginBottom: '12px', color: 'var(--erp-text-error)', fontWeight: 600 }}>{error}</div>}
-      {notice && <div style={{ marginBottom: '12px', color: '#16a34a', fontWeight: 600 }}>{notice}</div>}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1fr)', gap: '16px' }}>
         <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden', alignSelf: 'start' }}>

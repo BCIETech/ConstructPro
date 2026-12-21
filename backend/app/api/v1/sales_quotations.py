@@ -27,7 +27,6 @@ from app.schemas.sales_phase1 import (
 from app.services.sales_workflow_service import (
     DEFAULT_QUOTE_NOTES,
     add_days_ymd,
-    bill_for_trigger,
     can_access_salesperson,
     compute_customer_stats,
     compute_doc_totals,
@@ -520,10 +519,9 @@ def convert_quotation_to_so(
     q.sales_order_id = so.id
     log_activity(db, today, f"{q.quotation_number} converted to Sales Order {so.order_number}", f"/orders/{so.id}")
 
-    deposit_invoices = bill_for_trigger(db, so, "order", today)
     db.commit()
     return {
         "sales_order_id": so.id,
         "order_number": so.order_number,
-        "deposit_invoices": [{"id": i.id, "invoice_number": i.invoice_number, "amount": i.amount} for i in deposit_invoices],
+        "deposit_invoices": [],
     }

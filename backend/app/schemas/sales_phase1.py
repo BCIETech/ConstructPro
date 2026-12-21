@@ -26,6 +26,7 @@ class QuotaUpdateItem(BaseModel):
 class QuotaBatchUpdate(BaseModel):
     quotas: List[QuotaUpdateItem]
     month: Optional[str] = Field(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")  # defaults to the current month
+    team_target: Optional[float] = Field(default=None, ge=0)  # company-wide target; omitted = unchanged, 0 = use the sum of the quotas
 
 
 class SalespersonScoreOut(BaseModel):
@@ -45,6 +46,7 @@ class TargetQuotaSummaryOut(BaseModel):
     month_label: str
     pace_pct: int
     team_target: float
+    team_target_custom: Optional[float] = None  # the typed company-wide target, if one is set
     achieved: float
     forecast: float
     gap: float
@@ -280,11 +282,7 @@ class SalesOrderOut(BaseModel):
     revision: int = 0
     cancel_reason: Optional[str] = None
     deposit_paid: bool
-    deposit_confirmed: bool = False
-    deposit_confirmed_by: Optional[str] = None
-    deposit_confirm_note: Optional[str] = None
-    deposit_confirm_allowed: bool = False  # may the current user release the deposit gate now
-    deposit_confirm_hint: str = ""
+    payment_gate: Optional[dict] = None  # {blocked, checkpoint, message, pending[]} – see payment_gate()
     delivery_pct: int
     prod_start_date: Optional[str] = None
     ready_date: Optional[str] = None
@@ -301,10 +299,6 @@ class SalesOrderOut(BaseModel):
     schedule: List[MilestoneScheduleItem] = []
     delivery_notes: List[dict] = []
     invoices: List[dict] = []
-
-
-class DepositConfirmIn(BaseModel):
-    note: str = Field("", max_length=255)
 
 
 class ReasonIn(BaseModel):
@@ -468,6 +462,7 @@ class TargetHistoryMonth(BaseModel):
     month_label: str
     is_current: bool = False
     team_target: float
+    team_target_custom: Optional[float] = None
     achieved: float
     pct: int
     people: List[TargetHistoryPerson]

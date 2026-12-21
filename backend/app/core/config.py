@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     HOST: str = "0.0.0.0"
     PORT: int = 8000
+    # Telegram notifications (leave empty to disable)
+    TELEGRAM_BOT_TOKEN: str = ""
+    TELEGRAM_JOIN_CODE: str = ""  # users/groups subscribe with "/start <code>"; empty = anyone can
+    TELEGRAM_CHAT_ID: str = ""  # optional fixed chat that always gets notifications
     DATABASE_URL: str = "postgresql://constructpro:constructpro_dev@localhost:5432/constructpro"
     CORS_ORIGINS: List[str] = [
         "http://localhost:5173",

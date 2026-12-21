@@ -246,7 +246,7 @@ export const CustomerDetailView: React.FC = () => {
 
         <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden' }}>
           <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--erp-border)', fontWeight: 700 }}>
-            Sales Orders ({customer.sales_orders.length})
+            Orders ({customer.sales_orders.length})
           </div>
           <table className="erp-table">
             <tbody>

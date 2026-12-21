@@ -46,7 +46,7 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
   const params = { quotationId };
   const searchParams = { customerId: presetCustomerId, duplicateFrom };
   const isEdit = Boolean(quotationId);
-  const { users, currentUser, role, refreshNavCounts } = useAuth();
+  const { users, currentUser, role, can, refreshNavCounts } = useAuth();
 
   const [customers, setCustomers] = useState<SalesCustomer[]>([]);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
@@ -70,6 +70,39 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
   ]);
 
   const salesUsers = users.filter(u => u.role === 'Sales');
+
+  // Quick "new customer" shortcut
+  const [newCustOpen, setNewCustOpen] = useState(false);
+  const [newCust, setNewCust] = useState({ name: '', company: '', phone: '' });
+  const [newCustError, setNewCustError] = useState<string | null>(null);
+  const [newCustSaving, setNewCustSaving] = useState(false);
+
+  const handleCreateCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    e.stopPropagation(); // React bubbles submit through the portal into the quotation form
+    if (!newCust.name.trim() || !newCust.phone.trim()) {
+      setNewCustError('Contact name and phone are required.');
+      return;
+    }
+    setNewCustSaving(true);
+    setNewCustError(null);
+    try {
+      const defTerm = terms.find(t => t.is_default) || terms[0];
+      const created = await api.post<SalesCustomer>('/sales-customers/', {
+        ...newCust,
+        salesperson: salesperson || (role === 'Sales' ? currentUser?.username : salesUsers[0]?.username) || '',
+        default_payment_term_id: defTerm ? defTerm.id : null,
+      });
+      setCustomers(prev => [...prev, created]);
+      handleCustomerChange(String(created.id), [...customers, created]);
+      setNewCustOpen(false);
+      setNewCust({ name: '', company: '', phone: '' });
+    } catch (err: any) {
+      setNewCustError(String(err.message).includes('duplicate_phone') ? 'A customer with this phone number already exists.' : err.message || 'Unable to create customer.');
+    } finally {
+      setNewCustSaving(false);
+    }
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -177,9 +210,9 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
   const vatAmt = Math.round(netTotal * vatPercent) / 100;
   const grandTotal = Math.round((netTotal + vatAmt) * 100) / 100;
 
-  const handleCustomerChange = (val: string) => {
+  const handleCustomerChange = (val: string, list: SalesCustomer[] = customers) => {
     setCustomerId(val);
-    const c = customers.find(x => String(x.id) === val);
+    const c = list.find(x => String(x.id) === val);
     if (c) {
       if (c.default_payment_term_id) setPaymentTermId(String(c.default_payment_term_id));
       if (!siteAddress && c.address) setSiteAddress(c.address);
@@ -269,6 +302,7 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
 
 
   return (
+    <>
     <FormDialog
       isOpen
       onClose={onClose}
@@ -298,7 +332,15 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
         </FormField>
       ) : (
         <>
-          <FormField label="Customer" required>
+          <FormField
+            label="Customer"
+            required
+            action={can('manage_customers') && (
+              <button type="button" onClick={() => setNewCustOpen(true)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: '12.5px', fontWeight: 600, color: 'var(--erp-primary)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <Plus size={13} /> Create new customer
+              </button>
+            )}
+          >
             <AppSelect value={customerId} onChange={e => handleCustomerChange(e.target.value)}>
               <option value="">Select customer...</option>
               {customers.map(c => (
@@ -451,5 +493,26 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
         </>
       )}
     </FormDialog>
+      <FormDialog
+        isOpen={newCustOpen}
+        onClose={() => setNewCustOpen(false)}
+        title="New Customer"
+        columns={1}
+        saving={newCustSaving}
+        error={newCustError}
+        submitText="Create Customer"
+        onSubmit={handleCreateCustomer}
+      >
+        <FormField label="Contact name" required>
+          <Input value={newCust.name} onChange={e => setNewCust(p => ({ ...p, name: e.target.value }))} />
+        </FormField>
+        <FormField label="Company">
+          <Input value={newCust.company} onChange={e => setNewCust(p => ({ ...p, company: e.target.value }))} />
+        </FormField>
+        <FormField label="Phone" required>
+          <Input value={newCust.phone} onChange={e => setNewCust(p => ({ ...p, phone: e.target.value }))} />
+        </FormField>
+      </FormDialog>
+    </>
   );
 };

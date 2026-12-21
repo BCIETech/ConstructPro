@@ -1,4 +1,5 @@
 from app.models.entities import (
+    TelegramChat,
     Customer,
     Material,
     MaterialCategory,

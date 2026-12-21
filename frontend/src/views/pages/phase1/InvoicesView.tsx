@@ -33,7 +33,7 @@ export const InvoicesView: React.FC = () => {
   }, [load, currentUser?.username]);
 
   const filtered = invoices.filter(i => {
-    if (statusFilter && i.status !== statusFilter) return false;
+    if (statusFilter === 'open' ? !['Unpaid', 'Partially Paid', 'Overdue'].includes(i.status) : statusFilter && i.status !== statusFilter) return false;
     if (search.trim()) {
       const s = search.trim().toLowerCase();
       const hay = `${i.invoice_number} ${i.sales_order_number} ${i.customer_name} ${i.customer_company || ''}`.toLowerCase();
@@ -78,8 +78,9 @@ export const InvoicesView: React.FC = () => {
             value={statusFilter}
             onChange={e => setStatusFilter(e.target.value)}
           >
-            <option value="">All statuses</option>
-            {['Unpaid', 'Partially Paid', 'Overdue', 'Paid'].map(s => (
+            <option value="">All invoices</option>
+            <option value="open">Unpaid</option>
+            {['Partially Paid', 'Overdue', 'Paid'].map(s => (
               <option key={s} value={s}>
                 {s}
               </option>

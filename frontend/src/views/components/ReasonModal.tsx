@@ -13,7 +13,7 @@ interface Props {
   onSubmit: (reason: string) => Promise<void>;
 }
 
-/** "Why?" dialog for cancel / void / reverse / confirm-deposit actions, built on FormDialog. */
+/** "Why?" dialog for cancel / void / reverse actions, built on FormDialog. */
 export const ReasonModal: React.FC<Props> = ({ isOpen, title, hint, confirmText, danger, submitVariant, onClose, onSubmit }) => {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);

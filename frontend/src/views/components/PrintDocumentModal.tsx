@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useEffect, useState } from 'react';
 import { Printer, X } from 'lucide-react';
 import { api } from '../../controllers/apiClient';
@@ -127,14 +128,15 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
     sigRight = 'Paid by / អ្នកបង់ប្រាក់';
   }
 
-  return (
+  // portal + z-index above drawers/modals (9999) so the preview is never covered
+  return createPortal(
     <div
       className="wattana-print-wrap"
       style={{
         position: 'fixed',
         inset: 0,
         backgroundColor: 'rgba(15, 23, 42, 0.72)',
-        zIndex: 1000,
+        zIndex: 10000,
         overflow: 'auto',
         padding: '68px 16px 32px',
       }}
@@ -149,7 +151,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
           alignItems: 'center',
           justifyContent: 'flex-end',
           gap: '10px',
-          zIndex: 1001,
+          zIndex: 10001,
         }}
       >
         <button
@@ -257,7 +259,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
             )}
             {doc.kind === 'dn' && (
               <>
-                <div>Sales order: {doc.data.sales_order_number}</div>
+                <div>Order: {doc.data.sales_order_number}</div>
                 <div>
                   Driver: {doc.data.driver || '–'} · {doc.data.vehicle || '–'}
                 </div>
@@ -265,9 +267,9 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
             )}
             {doc.kind === 'invoice' && (
               <>
-                <div>Sales order: {doc.data.sales_order_number}</div>
+                <div>Order: {doc.data.sales_order_number}</div>
                 <div>
-                  Due date: <b>{fmtDate(doc.data.due_date)}</b>
+                  Please pay by: <b>{fmtDate(doc.data.due_date)}</b>
                 </div>
               </>
             )}
@@ -548,6 +550,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
           <div style={{ borderTop: '1px solid #334155', paddingTop: '6px' }}>{sigRight}</div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

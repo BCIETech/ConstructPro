@@ -7,6 +7,8 @@ from app.core.config import settings
 from app.core.database import Base, engine
 import app.models
 from app.api.v1 import api_router
+import asyncio
+from app.services.telegram_service import poll_telegram_updates, telegram_enabled, telegram_notify_middleware
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -161,7 +163,10 @@ def init_db(retries: int = 10, delay: int = 2):
 async def lifespan(app: FastAPI):
     # Initialize clean database schema on startup
     init_db()
+    poller = asyncio.create_task(poll_telegram_updates()) if telegram_enabled() else None
     yield
+    if poller:
+        poller.cancel()
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -171,6 +176,9 @@ app = FastAPI(
     redoc_url="/redoc",
     lifespan=lifespan
 )
+
+# Telegram notifications (background task after the response; no-op without token)
+app.middleware("http")(telegram_notify_middleware)
 
 # CORS middleware configuration
 app.add_middleware(

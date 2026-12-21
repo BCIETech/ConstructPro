@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { Printer, Check, Copy, Edit3, RefreshCw, XCircle, ArrowRight } from 'lucide-react';
+import { Printer, Check, Edit3, RefreshCw, XCircle, ArrowRight } from 'lucide-react';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -8,7 +8,7 @@ import { PaymentRatingBadge } from '../../components/PaymentRatingBadge';
 import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { FormDialog, FormField } from '../../components/FormDialog';
 import { QuotationFormDialog } from '../../components/QuotationFormDialog';
-import { addDaysYmd, fmtDate, fmtMoney, quoteStatusLabel, todayYmd } from '../../../models/salesPhase1';
+import { addDaysYmd, milestoneDueText, fmtDate, fmtMoney, quoteStatusLabel, todayYmd } from '../../../models/salesPhase1';
 import type { SalesQuotation } from '../../../models/salesPhase1';
 import type { PaymentTerm } from '../../../models/types';
 
@@ -25,7 +25,7 @@ export const QuotationDetailView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [printOpen, setPrintOpen] = useState(false);
-  const [editor, setEditor] = useState<{ edit?: boolean; duplicate?: boolean; revise?: boolean } | null>(null);
+  const [editor, setEditor] = useState<{ edit?: boolean; revise?: boolean } | null>(null);
 
   // Reject modal
   const [rejectOpen, setRejectOpen] = useState(false);
@@ -123,13 +123,6 @@ export const QuotationDetailView: React.FC = () => {
           </button>
           {can('manage_quotes') && (
             <>
-              <button
-                type="button"
-                className="erp-btn"
-                onClick={() => setEditor({ duplicate: true })}
-              >
-                <Copy size={14} /> Duplicate
-              </button>
               {st === 'Draft' && (
                 <>
                   <button type="button" className="erp-btn" onClick={() => setEditor({ edit: true })}>
@@ -166,22 +159,23 @@ export const QuotationDetailView: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    className="erp-btn erp-btn-primary"
+                    className="erp-btn"
+                    style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', color: '#ffffff' }}
                     disabled={busy}
                     onClick={() => handleAction(`/sales-quotations/${quote.id}/approve`)}
                   >
-                    <Check size={14} /> Customer Approved
+                    <Check size={14} /> Won
                   </button>
                 </>
               )}
-              {st === 'Expired' && (
+              {(st === 'Expired' || st === 'Rejected') && (
                 <button type="button" className="erp-btn" style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', color: '#ffffff' }} disabled={busy} onClick={() => setEditor({ edit: true, revise: true })}>
                   <RefreshCw size={14} /> Revise &amp; re-send
                 </button>
               )}
               {st === 'Approved' && (
                 <button type="button" className="erp-btn" style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', color: '#ffffff' }} disabled={busy} onClick={() => { setError(null); setConvertOpen(true); }}>
-                  Convert to Sales Order <ArrowRight size={14} />
+                  Convert to Order <ArrowRight size={14} />
                 </button>
               )}
             </>
@@ -197,7 +191,6 @@ export const QuotationDetailView: React.FC = () => {
       {editor && (
         <QuotationFormDialog
           quotationId={editor.edit ? quotationId : undefined}
-          duplicateFrom={editor.duplicate ? quotationId : undefined}
           revise={editor.revise}
           onClose={() => setEditor(null)}
           onSaved={async id => {
@@ -352,7 +345,7 @@ export const QuotationDetailView: React.FC = () => {
                     <td>
                       <div>{m.label}</div>
                       <div style={{ fontSize: '11.5px', color: 'var(--erp-text-muted)' }}>
-                        {m.trigger_label} · {m.due}
+                        {m.trigger_label} · {milestoneDueText(m, todayYmd())}
                       </div>
                     </td>
                     <td style={{ textAlign: 'right' }}>{m.percent}%</td>
@@ -399,12 +392,12 @@ export const QuotationDetailView: React.FC = () => {
         <FormDialog
           isOpen
           onClose={() => setConvertOpen(false)}
-          title={quote.status === 'Sent' ? 'Won – create Sales Order' : 'Convert to Sales Order'}
+          title={quote.status === 'Sent' ? 'Won – create Order' : 'Convert to Order'}
           columns={2}
           maxWidth="620px"
           saving={busy}
           error={error}
-          submitText="Create Sales Order"
+          submitText="Create Order"
           submitVariant="success"
           onSubmit={e => {
             e.preventDefault();
@@ -414,19 +407,17 @@ export const QuotationDetailView: React.FC = () => {
           <div className="col-span-full" style={{ border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden', fontSize: '14px' }}>
             {[
               { key: 'rep', title: 'Counts to', note: '', amount: quote.salesperson || '–' },
-              { key: 'so', title: 'Sales Order', note: '', amount: fmtMoney(quote.grand_total) },
-              ...quote.schedule
-                .filter(m => m.trigger === 'order')
-                .map(m => ({
-                  key: `inv-${m.milestone_index}`,
-                  title: 'Invoice',
-                  note: m.label.split(/\s[–-]\s/)[0],
-                  amount: fmtMoney(m.planned_amount),
-                })),
+              { key: 'so', title: 'Order', note: '', amount: fmtMoney(quote.grand_total) },
+              ...quote.lines.map((l, i) => ({
+                key: `line-${l.id ?? i}`,
+                title: l.item_name_en || l.item_name_kh,
+                note: '',
+                amount: `${l.quantity} ${l.uom}`,
+              })),
             ].map((row, i) => (
               <div
                 key={row.key}
-                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '12px 16px', borderTop: i ? '1px solid var(--erp-border)' : undefined }}
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '12px 16px', borderTop: i && (i < 3 || !row.key.startsWith('line-')) ? '1px solid var(--erp-border)' : undefined }}
               >
                 <div style={{ fontWeight: 700 }}>{row.title}</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
