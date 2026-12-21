@@ -26,6 +26,7 @@ class QuotaUpdateItem(BaseModel):
 class QuotaBatchUpdate(BaseModel):
     quotas: List[QuotaUpdateItem]
     month: Optional[str] = Field(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")  # defaults to the current month
+    team_target: Optional[float] = Field(default=None, ge=0)  # company-wide target; omitted = unchanged, 0 = use the sum of the quotas
 
 
 class SalespersonScoreOut(BaseModel):
@@ -45,6 +46,7 @@ class TargetQuotaSummaryOut(BaseModel):
     month_label: str
     pace_pct: int
     team_target: float
+    team_target_custom: Optional[float] = None  # the typed company-wide target, if one is set
     achieved: float
     forecast: float
     gap: float
@@ -170,6 +172,7 @@ class QuotationPhase1Create(BaseModel):
     site_address: Optional[str] = ""
     discount_percent: float = Field(0.0, ge=0, le=100)
     vat_enabled: bool = False
+    vat_percent: float = Field(10.0, ge=0, le=100)
     notes: Optional[str] = None
     status: str = "Draft"  # Draft or Sent
     lines: List[DocumentLineIn] = Field(..., min_length=1)
@@ -184,6 +187,7 @@ class QuotationPhase1Update(BaseModel):
     site_address: Optional[str] = None
     discount_percent: Optional[float] = Field(default=None, ge=0, le=100)
     vat_enabled: Optional[bool] = None
+    vat_percent: Optional[float] = Field(default=None, ge=0, le=100)
     notes: Optional[str] = None
     status: Optional[str] = None
     lines: Optional[List[DocumentLineIn]] = None
@@ -234,6 +238,7 @@ class QuotationPhase1Out(BaseModel):
     status: str
     discount_percent: float
     vat_enabled: bool
+    vat_percent: float = 10.0
     subtotal: float
     discount_amount: float
     net_total: float
@@ -270,17 +275,14 @@ class SalesOrderOut(BaseModel):
     site_address: Optional[str] = None
     discount_percent: Optional[float] = None
     vat_enabled: bool = False
+    vat_percent: float = 10.0
     stage: str
     status: str
     customer_po_number: Optional[str] = None
     revision: int = 0
     cancel_reason: Optional[str] = None
     deposit_paid: bool
-    deposit_confirmed: bool = False
-    deposit_confirmed_by: Optional[str] = None
-    deposit_confirm_note: Optional[str] = None
-    deposit_confirm_allowed: bool = False  # may the current user release the deposit gate now
-    deposit_confirm_hint: str = ""
+    payment_gate: Optional[dict] = None  # {blocked, checkpoint, message, pending[]} – see payment_gate()
     delivery_pct: int
     prod_start_date: Optional[str] = None
     ready_date: Optional[str] = None
@@ -299,11 +301,13 @@ class SalesOrderOut(BaseModel):
     invoices: List[dict] = []
 
 
-class DepositConfirmIn(BaseModel):
-    note: str = Field("", max_length=255)
-
-
 class ReasonIn(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=255)
+
+
+class InvoiceReviseIn(BaseModel):
+    amount: float = Field(..., gt=0)
+    due_date: str
     reason: str = Field(..., min_length=3, max_length=255)
 
 
@@ -316,6 +320,7 @@ class SalesOrderAmendIn(BaseModel):
     lines: List[AmendLineIn] = Field(..., min_length=1)
     discount_percent: Optional[float] = Field(default=None, ge=0, le=100)
     vat_enabled: Optional[bool] = None
+    vat_percent: Optional[float] = Field(default=None, ge=0, le=100)
     requested_delivery_date: Optional[str] = None
     customer_po_number: Optional[str] = None
     site_address: Optional[str] = None
@@ -457,6 +462,7 @@ class TargetHistoryMonth(BaseModel):
     month_label: str
     is_current: bool = False
     team_target: float
+    team_target_custom: Optional[float] = None
     achieved: float
     pct: int
     people: List[TargetHistoryPerson]

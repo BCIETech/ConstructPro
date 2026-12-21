@@ -11,9 +11,12 @@ export interface FlowStep {
 
 interface DocumentFlowStepperProps {
   steps: FlowStep[];
+  /** When set, steps are clickable (select only) instead of linking. */
+  onSelect?: (index: number) => void;
+  selected?: number;
 }
 
-export const DocumentFlowStepper: React.FC<DocumentFlowStepperProps> = ({ steps }) => {
+export const DocumentFlowStepper: React.FC<DocumentFlowStepperProps> = ({ steps, onSelect, selected }) => {
   const dotBg = (s: FlowStep['state']) => {
     if (s === 'done') return '#16a34a';
     if (s === 'part') return '#f59e0b';
@@ -48,7 +51,17 @@ export const DocumentFlowStepper: React.FC<DocumentFlowStepperProps> = ({ steps 
               }}
             />
           )}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '2px 4px' }}>
+          <div
+            role={onSelect ? 'button' : undefined}
+            tabIndex={onSelect ? 0 : undefined}
+            onClick={onSelect ? () => onSelect(idx) : undefined}
+            onKeyDown={onSelect ? e => { if (e.key === 'Enter' || e.key === ' ') onSelect(idx); } : undefined}
+            style={{
+              display: 'flex', alignItems: 'center', gap: '8px', padding: '2px 4px',
+              ...(onSelect ? { cursor: 'pointer', borderRadius: '8px' } : {}),
+              ...(selected === idx ? { outline: '2px solid var(--erp-primary)', outlineOffset: '2px' } : {}),
+            }}
+          >
             <div
               style={{
                 width: '26px',
@@ -70,12 +83,12 @@ export const DocumentFlowStepper: React.FC<DocumentFlowStepperProps> = ({ steps 
               <div style={{ fontWeight: 700, color: 'var(--erp-text-main)', fontSize: '13px' }}>
                 {step.title}
               </div>
-              {step.to ? (
+              {step.to && !onSelect ? (
                 <Link to={step.to} style={{ color: 'var(--erp-primary)', textDecoration: 'none' }}>
                   {step.subtitle}
                 </Link>
               ) : (
-                <span>{step.subtitle || '—'}</span>
+                <span>{step.subtitle || 'N/A'}</span>
               )}
             </div>
           </div>

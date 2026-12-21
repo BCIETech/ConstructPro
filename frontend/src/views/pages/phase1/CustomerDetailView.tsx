@@ -1,13 +1,12 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { ArrowLeft, Plus } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { AppSelect } from '@/components/ui/app-select';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
 import { PaymentRatingBadge } from '../../components/PaymentRatingBadge';
 import { StatusBadge } from '../../components/StatusBadge';
-import { fmtDate, fmtMoney } from '../../../models/salesPhase1';
+import { fmtDate, fmtMoney, quoteStatusLabel } from '../../../models/salesPhase1';
 import type { SalesCustomerDetail } from '../../../models/salesPhase1';
 
 export const CustomerDetailView: React.FC = () => {
@@ -78,29 +77,6 @@ export const CustomerDetailView: React.FC = () => {
 
   return (
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
-      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-        <div>
-          <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{customer.company || customer.name}</h1>
-          <p style={{ color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-            {customer.customer_type || 'Retail'} · Salesperson: {customer.salesperson || '–'}
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <button type="button" className="erp-btn" onClick={() => navigate({ to: '/customers' })}>
-            <ArrowLeft size={14} /> Customers
-          </button>
-          {can('manage_quotes') && (
-            <button
-              type="button"
-              className="erp-btn erp-btn-primary"
-              onClick={() => navigate({ to: '/quotations/new', search: { customerId: String(customer.id) } as any })}
-            >
-              <Plus size={15} /> New Quotation
-            </button>
-          )}
-        </div>
-      </div>
-
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(0, 2fr)', gap: '16px' }}>
         {/* Rating card */}
         <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', padding: '16px' }}>
@@ -146,11 +122,7 @@ export const CustomerDetailView: React.FC = () => {
                 />
               </div>
             </div>
-          ) : (
-            <div style={{ marginTop: '14px', fontSize: '12.5px', color: 'var(--erp-text-muted)' }}>
-              No credit – cash/deposit customer
-            </div>
-          )}
+                    ) : null}
 
           {(s.rating === 'C' || s.rating === 'D') && (
             <div
@@ -172,23 +144,26 @@ export const CustomerDetailView: React.FC = () => {
         {/* Profile card */}
         <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', padding: '16px' }}>
           <div style={{ fontWeight: 700, marginBottom: '12px' }}>Profile</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '160px 1fr', gap: '10px', fontSize: '14px' }}>
-            <span style={{ color: 'var(--erp-text-muted)' }}>Contact name</span>
-            <span>{customer.name}</span>
-            <span style={{ color: 'var(--erp-text-muted)' }}>Company</span>
-            <span>{customer.company || '–'}</span>
-            <span style={{ color: 'var(--erp-text-muted)' }}>Phone</span>
-            <span>{customer.phone || '–'}</span>
-            <span style={{ color: 'var(--erp-text-muted)' }}>Email</span>
-            <span>{customer.email || '–'}</span>
-            <span style={{ color: 'var(--erp-text-muted)' }}>Address</span>
-            <span>{customer.address || '–'}</span>
-            <span style={{ color: 'var(--erp-text-muted)' }}>Province</span>
-            <span>{customer.province || '–'}</span>
-            <span style={{ color: 'var(--erp-text-muted)' }}>Lead source</span>
-            <span>{customer.lead_source || '–'}</span>
-            <span style={{ color: 'var(--erp-text-muted)' }}>Default payment term</span>
-            <span>{customer.default_payment_term_name || '–'}</span>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '16px 24px', fontSize: '14px' }}>
+            {([
+              ['Contact name', customer.name],
+              ['Company', customer.company],
+              ['Phone', customer.phone],
+              ['Email', customer.email],
+              ['Type', customer.customer_type || 'Retail'],
+              ['Salesperson', customer.salesperson],
+              ['Lead source', customer.lead_source],
+              ['Province', customer.province],
+            ] as const).map(([label, value]) => (
+              <div key={label} style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)', marginBottom: '2px' }}>{label}</div>
+                <div style={{ overflowWrap: 'anywhere' }}>{value || '–'}</div>
+              </div>
+            ))}
+            <div style={{ gridColumn: '1 / -1' }}>
+              <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)', marginBottom: '2px' }}>Address</div>
+              <div style={{ whiteSpace: 'pre-wrap' }}>{customer.address || '–'}</div>
+            </div>
           </div>
         </div>
       </div>
@@ -260,7 +235,7 @@ export const CustomerDetailView: React.FC = () => {
                     <td>{fmtDate(q.quote_date)}</td>
                     <td style={{ textAlign: 'right' }}>{fmtMoney(q.total)}</td>
                     <td>
-                      <StatusBadge status={q.status} />
+                      <StatusBadge status={quoteStatusLabel(q.status)} />
                     </td>
                   </tr>
                 ))
@@ -271,7 +246,7 @@ export const CustomerDetailView: React.FC = () => {
 
         <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden' }}>
           <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--erp-border)', fontWeight: 700 }}>
-            Sales Orders ({customer.sales_orders.length})
+            Orders ({customer.sales_orders.length})
           </div>
           <table className="erp-table">
             <tbody>

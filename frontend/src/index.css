@@ -1231,6 +1231,19 @@ textarea.erp-input {
   animation: erpModalFadeIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.erp-noscroll, .erp-modal, .erp-modal * {
+  scrollbar-width: none;
+}
+.erp-noscroll::-webkit-scrollbar {
+  display: none;
+}
+.erp-modal, .erp-modal * {
+  scrollbar-width: none;
+}
+.erp-modal *::-webkit-scrollbar {
+  display: none;
+}
+
 .erp-modal form {
   display: flex;
   flex-direction: column;

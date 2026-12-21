@@ -369,6 +369,7 @@ class Quotation(Base):
     discount_percent = Column(Float, default=0.0)
     discount_amount = Column(Float, default=0.0)
     vat_enabled = Column(Boolean, default=False)
+    vat_percent = Column(Float, default=10.0)
     tax_percent = Column(Float, default=0.0)
     total_amount = Column(Float, default=0.0)
     expected_profit = Column(Float, default=0.0)
@@ -570,6 +571,7 @@ class SalesOrder(Base):
     site_address = Column(Text, nullable=True)
     discount_percent = Column(Float, default=0.0)
     vat_enabled = Column(Boolean, default=False)
+    vat_percent = Column(Float, default=10.0)
     stage = Column(
         String(50), default="Confirmed"
     )  # Confirmed, In Production, Ready for Delivery, Cancelled
@@ -769,6 +771,16 @@ class CustomerActivity(Base):
     customer = relationship("Customer")
 
 
+class MonthlyTeamTarget(Base):
+    """Company-wide target typed in for one month ('YYYY-MM'); months without a row use the sum of the quotas."""
+
+    __tablename__ = "monthly_team_targets"
+
+    id = Column(Integer, primary_key=True, index=True)
+    month = Column(String(7), nullable=False, unique=True, index=True)
+    target = Column(Float, default=0.0)
+
+
 class MonthlyQuota(Base):
     """A salesperson's target for one month ('YYYY-MM'); keeps target history when quotas change."""
 
@@ -779,3 +791,14 @@ class MonthlyQuota(Base):
     username = Column(String(100), nullable=False, index=True)
     month = Column(String(7), nullable=False, index=True)
     quota = Column(Float, default=0.0)
+
+
+class TelegramChat(Base):
+    """A Telegram user/group that subscribed to notifications (/start) – see telegram_service."""
+    __tablename__ = "telegram_chats"
+
+    id = Column(Integer, primary_key=True, index=True)
+    chat_id = Column(String(40), unique=True, nullable=False, index=True)
+    title = Column(String(150), nullable=True)
+    active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)

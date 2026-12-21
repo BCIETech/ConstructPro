@@ -110,7 +110,7 @@ export interface MilestoneScheduleItem {
   due: string;
   planned_amount: number;
   invoiced_amount: number;
-  invoices: Array<{ id: number; invoice_number: string; status: string }>;
+  invoices: Array<{ id: number; invoice_number: string; status: string; amount: number; paid: number; balance: number; due_date: string }>;
   status: string;
 }
 
@@ -135,6 +135,7 @@ export interface SalesQuotation {
   status: string;
   discount_percent: number;
   vat_enabled: boolean;
+  vat_percent?: number;
   subtotal: number;
   discount_amount: number;
   net_total: number;
@@ -147,6 +148,23 @@ export interface SalesQuotation {
   lines: DocumentLine[];
   schedule: MilestoneScheduleItem[];
 }
+
+export type PaymentGate = {
+  blocked: boolean;
+  checkpoint: string;
+  message: string;
+  pending: {
+    milestone_index: number;
+    label: string;
+    trigger: string;
+    percent: number;
+    amount: number | null;
+    invoiced: boolean;
+    invoice_ids: number[];
+    paid: number | null;
+    balance: number | null;
+  }[];
+};
 
 export interface SalesOrder {
   id: number;
@@ -167,16 +185,13 @@ export interface SalesOrder {
   site_address?: string | null;
   discount_percent?: number | null;
   vat_enabled: boolean;
+  vat_percent?: number;
   stage: string;
   status: string;
   customer_po_number?: string | null;
   revision?: number;
   cancel_reason?: string | null;
-  deposit_confirmed?: boolean;
-  deposit_confirmed_by?: string | null;
-  deposit_confirm_note?: string | null;
-  deposit_confirm_allowed?: boolean;
-  deposit_confirm_hint?: string;
+  payment_gate?: PaymentGate;
   deposit_paid: boolean;
   delivery_pct: number;
   prod_start_date?: string | null;
@@ -317,6 +332,7 @@ export interface TargetQuotaSummary {
   month_label: string;
   pace_pct: number;
   team_target: number;
+  team_target_custom?: number | null;
   achieved: number;
   forecast: number;
   gap: number;
@@ -328,6 +344,7 @@ export interface TargetHistoryMonth {
   month_label: string;
   is_current?: boolean;
   team_target: number;
+  team_target_custom?: number | null;
   achieved: number;
   pct: number;
   people: Array<{ username: string; full_name: string; quota: number; achieved: number }>;
@@ -338,6 +355,7 @@ export interface NavCounts {
   production: number;
   deliveries: number;
   invoices: number;
+  billing: number;
 }
 
 export function fmtMoney(n?: number | null): string {
@@ -353,6 +371,16 @@ export function fmtDate(s?: string | null): string {
   return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
+/** Due date of a payment milestone: the invoice's date once invoiced, else an exact (order) or estimated (~) date. */
+export function milestoneDueText(m: MilestoneScheduleItem, baseDate: string, deliveryDate?: string | null): string {
+  const inv = m.invoices.map(i => i.due_date).sort()[0];
+  if (inv) return fmtDate(inv);
+  if (m.trigger === 'order') return fmtDate(addDaysYmd(baseDate, m.days || 0));
+  // shortcut: later milestones start at an unknown future date, so estimate from the order date (production) or requested delivery (delivery stages)
+  const base = m.trigger === 'production' ? baseDate : deliveryDate || baseDate;
+  return `~${fmtDate(addDaysYmd(base, m.days || 0))}`;
+}
+
 export function todayYmd(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -364,3 +392,6 @@ export function addDaysYmd(base: string, days: number): string {
   dt.setDate(dt.getDate() + days);
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
+
+/** Quotation outcome wording: the stored values stay Approved / Converted / Rejected; Won covers Approved and Converted. */
+export const quoteStatusLabel = (s: string) => (s === 'Approved' || s === 'Converted' ? 'Won' : s === 'Rejected' ? 'Lost' : s);

@@ -6,11 +6,14 @@ import { useAuth } from '../../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
 import { PaymentRatingBadge } from '../../components/PaymentRatingBadge';
 import { FollowUpsCard } from '../../components/FollowUpsCard';
-import { fmtDate, fmtMoney } from '../../../models/salesPhase1';
+import { AppSelect } from '@/components/ui/app-select';
+import { DatePicker } from '@/components/ui/date-picker';
+import { addDaysYmd, fmtDate, fmtMoney, quoteStatusLabel, todayYmd } from '../../../models/salesPhase1';
 import type { TargetQuotaSummary } from '../../../models/salesPhase1';
 
 interface DashboardData {
   role: string;
+  period?: { from?: string | null; to?: string | null };
   user_name: string;
   kpis: {
     sales_30d: number;
@@ -144,31 +147,51 @@ export const ScoreboardTable: React.FC<{ summary: TargetQuotaSummary }> = ({ sum
   );
 };
 
+type Preset = 'default' | 'month' | 'last_month' | 'year' | 'custom';
+
+function presetRange(preset: Preset, customFrom: string, customTo: string): { from: string; to: string } | null {
+  const today = todayYmd();
+  if (preset === 'month') return { from: today.slice(0, 8) + '01', to: today };
+  if (preset === 'last_month') {
+    const first = today.slice(0, 8) + '01';
+    const prevLast = addDaysYmd(first, -1);
+    return { from: prevLast.slice(0, 8) + '01', to: prevLast };
+  }
+  if (preset === 'year') return { from: today.slice(0, 4) + '-01-01', to: today };
+  if (preset === 'custom' && (customFrom || customTo)) return { from: customFrom, to: customTo };
+  return null; // default: dashboard's own window
+}
+
 export const Phase1DashboardView: React.FC = () => {
   const { role, currentUser } = useAuth();
   const navigate = useNavigate();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [preset, setPreset] = useState<Preset>('default');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.get<DashboardData>('/sales-dashboard/overview');
+      const r = presetRange(preset, customFrom, customTo);
+      const qs = r ? `?${new URLSearchParams({ ...(r.from && { date_from: r.from }), ...(r.to && { date_to: r.to }) })}` : '';
+      const res = await api.get<DashboardData>(`/sales-dashboard/overview${qs}`);
       setData(res);
     } catch (e: any) {
       setError(e.message || 'Unable to load dashboard data.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [preset, customFrom, customTo]);
 
   useEffect(() => {
     load();
   }, [load, currentUser?.username]);
 
-  if (loading) {
+  if (loading && !data) {
     return (
       <div className="erp-content" style={{ padding: '24px', color: 'var(--erp-text-muted)' }}>
         Loading dashboard...
@@ -187,11 +210,30 @@ export const Phase1DashboardView: React.FC = () => {
   const { kpis, target_summary } = data;
   const maxAging = Math.max(1, ...data.aging.map(a => a.amount));
 
+  const periodBar = (
+    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '16px', flexShrink: 0 }}>
+      {preset === 'custom' && (
+        <>
+          <div style={{ width: '170px' }}><DatePicker value={customFrom} onChange={setCustomFrom} placeholder="From" /></div>
+          <div style={{ width: '170px' }}><DatePicker value={customTo} onChange={setCustomTo} placeholder="To" /></div>
+        </>
+      )}
+      <AppSelect className="erp-input" style={{ width: '170px' }} value={preset} onChange={e => setPreset(e.target.value as Preset)}>
+        <option value="default">{role === 'Sales' ? 'All time' : 'Last 30 days'}</option>
+        <option value="month">This month</option>
+        <option value="last_month">Last month</option>
+        <option value="year">This year</option>
+        <option value="custom">Custom range</option>
+      </AppSelect>
+    </div>
+  );
+
   // --- SALES: MY DAY ---
   if (role === 'Sales') {
     const me = target_summary.scoreboard[0];
     return (
       <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
+        {periodBar}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
           <KpiCard label={`Target – ${target_summary.month_label}`} value={fmtMoney(me?.quota || 0)} />
           <KpiCard
@@ -250,7 +292,7 @@ export const Phase1DashboardView: React.FC = () => {
                       <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtMoney(q.total)}</td>
                       <td style={{ color: q.status === 'Expired' ? '#dc2626' : undefined }}>{fmtDate(q.valid_until_date)}</td>
                       <td>
-                        <StatusBadge status={q.status} />
+                        <StatusBadge status={quoteStatusLabel(q.status)} />
                       </td>
                     </tr>
                   ))
@@ -327,9 +369,10 @@ export const Phase1DashboardView: React.FC = () => {
   // --- OWNER: FULL DASHBOARD ---
   return (
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
+      {periodBar}
       {/* 5 KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '14px' }}>
-        <KpiCard label="Sales orders (last 30 days)" value={fmtMoney(kpis.sales_30d)} sub={`${kpis.orders_30d_count} orders`} />
+        <KpiCard label={data.period?.from || data.period?.to ? 'Sales orders (selected period)' : 'Sales orders (last 30 days)'} value={fmtMoney(kpis.sales_30d)} sub={`${kpis.orders_30d_count} orders`} />
         <KpiCard label="Open quotations" value={fmtMoney(kpis.open_quotes_value)} sub={`${kpis.open_quotes_count} quotes waiting`} />
         <KpiCard label="Quote win rate" value={`${kpis.win_rate}%`} sub={`${kpis.won_count} won · ${kpis.lost_count} lost/expired`} />
         <KpiCard label="Receivables (unpaid)" value={fmtMoney(kpis.receivables)} sub={`${kpis.open_invoices_count} invoices open`} />
@@ -337,7 +380,7 @@ export const Phase1DashboardView: React.FC = () => {
       </div>
 
       {/* Sales Target Scoreboard */}
-      <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden', marginTop: '16px' }}>
+      <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden', marginTop: '16px', flexShrink: 0 }}>
         <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--erp-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={{ fontWeight: 700 }}>Sales target – {target_summary.month_label}</span>
           <Link to="/target" style={{ fontSize: '13px', color: 'var(--erp-primary)' }}>
@@ -352,7 +395,7 @@ export const Phase1DashboardView: React.FC = () => {
         <div style={{ fontWeight: 700, marginBottom: '12px' }}>
           Sales document flow{' '}
           <span style={{ fontWeight: 400, fontSize: '12px', color: 'var(--erp-text-muted)' }}>
-            Quotation → Sales Order → Production → Delivery → Payment
+            Quotation → Order → Production → Delivery → Payment
           </span>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>

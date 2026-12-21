@@ -39,6 +39,7 @@ export const ROLE_META: Record<UserRole, RoleMeta> = {
       '/orders',
       '/production',
       '/invoices',
+      '/payments',
     ],
   },
   'Project Manager': {
@@ -57,10 +58,10 @@ const PERM_MAP: Record<string, UserRole[]> = {
   record_payment: ['Owner', 'Sales'],
   reverse_payment: ['Owner'],
   void_invoice: ['Owner'],
-  confirm_deposit: ['Owner', 'Sales'],
   cancel_order: ['Owner', 'Sales'],
   amend_order: ['Owner', 'Sales'],
   manage_followups: ['Owner', 'Sales'],
+  manage_invoices: ['Owner', 'Sales'],
   send_reminder: ['Owner', 'Sales'],
   export_invoices: ['Owner'],
   manage_settings: ['Owner'],
@@ -94,6 +95,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     production: 0,
     deliveries: 0,
     invoices: 0,
+    billing: 0,
   });
 
   // Synchronously set API header before child effects fire

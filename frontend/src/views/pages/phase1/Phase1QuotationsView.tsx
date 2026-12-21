@@ -4,11 +4,12 @@ import { Plus, Search } from 'lucide-react';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
-import { fmtDate, fmtMoney } from '../../../models/salesPhase1';
+import { fmtDate, fmtMoney, quoteStatusLabel } from '../../../models/salesPhase1';
 import type { SalesQuotation } from '../../../models/salesPhase1';
 
 import { AppSelect } from '@/components/ui/app-select';
 import { Input } from '@/components/ui/input';
+import { QuotationFormDialog } from '../../components/QuotationFormDialog';
 export const Phase1QuotationsView: React.FC = () => {
   const { currentUser, can } = useAuth();
   const navigate = useNavigate();
@@ -16,6 +17,7 @@ export const Phase1QuotationsView: React.FC = () => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -32,7 +34,7 @@ export const Phase1QuotationsView: React.FC = () => {
   }, [load, currentUser?.username]);
 
   const filtered = quotes.filter(q => {
-    if (statusFilter && q.status !== statusFilter) return false;
+    if (statusFilter && quoteStatusLabel(q.status) !== statusFilter) return false;
     if (search.trim()) {
       const s = search.trim().toLowerCase();
       const hay = `${q.quotation_number} ${q.customer_name} ${q.customer_company || ''} ${q.salesperson || ''}`.toLowerCase();
@@ -45,10 +47,17 @@ export const Phase1QuotationsView: React.FC = () => {
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
       {can('manage_quotes') && (
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '16px' }}>
-          <button type="button" className="erp-btn erp-btn-primary" onClick={() => navigate({ to: '/quotations/new' })}>
+          <button type="button" className="erp-btn erp-btn-primary" onClick={() => setCreating(true)}>
             <Plus size={15} /> New Quotation
           </button>
         </div>
+      )}
+
+      {creating && (
+        <QuotationFormDialog
+          onClose={() => setCreating(false)}
+          onSaved={id => navigate({ to: `/quotations/${id}` })}
+        />
       )}
 
       <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden' }}>
@@ -70,7 +79,7 @@ export const Phase1QuotationsView: React.FC = () => {
             onChange={e => setStatusFilter(e.target.value)}
           >
             <option value="">All statuses</option>
-            {['Draft', 'Sent', 'Approved', 'Converted', 'Rejected', 'Expired'].map(s => (
+            {['Draft', 'Pending Approval', 'Sent', 'Won', 'Lost', 'Expired'].map(s => (
               <option key={s} value={s}>
                 {s}
               </option>
@@ -126,7 +135,7 @@ export const Phase1QuotationsView: React.FC = () => {
                     <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(q.valid_until_date)}</td>
                     <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtMoney(q.grand_total)}</td>
                     <td>
-                      <StatusBadge status={q.status} />
+                      <StatusBadge status={quoteStatusLabel(q.status)} />
                     </td>
                   </tr>
                 ))

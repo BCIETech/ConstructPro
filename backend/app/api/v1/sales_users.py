@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models.entities import AppUser, CatalogItem, Customer, MonthlyQuota, Quotation, SalesOrder
+from app.models.entities import AppUser, CatalogItem, Customer, MonthlyQuota, MonthlyTeamTarget, Quotation, SalesOrder
 from app.schemas.sales_phase1 import (
     AppUserOut,
     CatalogItemCreate,
@@ -35,6 +35,11 @@ def effective_quota(db: Session, user: AppUser, month: str) -> float:
     """Quota for a month: that month's row, else the latest earlier row, else the user's current default."""
     row = db.query(MonthlyQuota).filter(MonthlyQuota.username == user.username, MonthlyQuota.month <= month).order_by(MonthlyQuota.month.desc()).first()
     return r2(row.quota if row else (user.monthly_quota or 0.0))
+
+
+def custom_team_target(db: Session, month: str) -> Optional[float]:
+    row = db.query(MonthlyTeamTarget).filter(MonthlyTeamTarget.month == month).first()
+    return r2(row.target) if row and row.target > 0 else None
 
 
 def _month_or_400(month: Optional[str]) -> str:
@@ -74,17 +79,55 @@ def update_quotas(
             db.add(MonthlyQuota(username=u.username, month=month, quota=r2(item.monthly_quota)))
         if is_current:
             u.monthly_quota = r2(item.monthly_quota)  # keeps the default for months with no saved row
+    tt = db.query(MonthlyTeamTarget).filter(MonthlyTeamTarget.month == month).first()
+    if payload.team_target is not None:  # omitted = leave as is; 0 = clear (use the sum of the quotas)
+        if payload.team_target > 0:
+            if tt:
+                tt.target = r2(payload.team_target)
+            else:
+                db.add(MonthlyTeamTarget(month=month, target=r2(payload.team_target)))
+        elif tt:
+            db.delete(tt)
     db.commit()
     return db.query(AppUser).filter(AppUser.is_active == True).order_by(AppUser.id.asc()).all()
 
 
-def build_target_summary(db: Session, current_user: AppUser, month: Optional[str] = None) -> TargetQuotaSummaryOut:
+def _months_between(first: str, last: str) -> List[str]:
+    y, m, out = int(first[:4]), int(first[5:]), []
+    while f"{y:04d}-{m:02d}" <= last:
+        out.append(f"{y:04d}-{m:02d}")
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return out
+
+
+def _range_or_400(db: Session, first: Optional[str], last: Optional[str]) -> List[str]:
+    """Whole months from `first` to `last` (default: just `first`). first == "all": from the earliest order/quota month, at most 10 years back."""
+    b = _month_or_400(last or (None if first == "all" else first))
+    if first == "all":
+        starts = [o.order_date[:7] for o in db.query(SalesOrder).all() if o.order_date] + [r.month for r in db.query(MonthlyQuota).all()]
+        floor = _months_between("2000-01", b)[-120]  # 120 months ending at b
+        a = max(min(starts + [b]), floor)
+    else:
+        a = _month_or_400(first)
+    if a > b:
+        raise HTTPException(status_code=400, detail="'From' must not be after 'To'")
+    months = _months_between(a, b)
+    if len(months) > 120:
+        raise HTTPException(status_code=400, detail="Pick a range of 10 years or less")
+    return months
+
+
+def build_target_summary(db: Session, current_user: AppUser, month: Optional[str] = None, to_month: Optional[str] = None) -> TargetQuotaSummaryOut:
     today = today_str()
-    month_prefix = _month_or_400(month)
-    is_current = month_prefix == today[:7]
+    months = _range_or_400(db, month, to_month)
+    month_prefix = months[0]
+    single = len(months) == 1
+    is_current = single and month_prefix == today[:7]
     d = date.fromisoformat(today) if is_current else date.fromisoformat(month_prefix + "-01")
-    month_label = d.strftime("%B %Y")
-    pace = min(1.0, d.day / 30.0) if is_current else 1.0  # a finished month is fully "due"
+    month_label = d.strftime("%B %Y") if single else f"{d.strftime('%b %Y')} – {date.fromisoformat(months[-1] + '-01').strftime('%b %Y')}"
+    pace = min(1.0, d.day / 30.0) if is_current else 1.0  # a finished month (or a range) is fully "due"
+    month_set = set(months)
+    quota_by_month = {m: 0.0 for m in months}
 
     sales_users_q = db.query(AppUser).filter(AppUser.role == "Sales", AppUser.is_active == True)
     if is_sales_role(current_user):
@@ -99,26 +142,31 @@ def build_target_summary(db: Session, current_user: AppUser, month: Optional[str
     for u in sales_users:
         achieved = r2(
             sum(
-                compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled)["net_total"]
+                compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled, o.vat_percent)["net_total"]
                 for o in all_orders
-                if o.salesperson == u.username and (o.order_date or "").startswith(month_prefix)
+                if o.salesperson == u.username and (o.order_date or "")[:7] in month_set
             )
         )
         open_quotes = [
             q for q in all_quotes
-            if is_current and q.salesperson == u.username and quotation_effective_status(q, today) in ("Draft", "Sent", "Approved")
+            if is_current and q.salesperson == u.username and quotation_effective_status(q, today) in ("Draft", "Pending Approval", "Sent", "Approved")
         ]  # past months have no forecast
         open_q_val = r2(
-            sum(compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled)["net_total"] for q in open_quotes)
+            sum(compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled, q.vat_percent)["net_total"] for q in open_quotes)
         )
         weighted = 0.0
         for q in open_quotes:
             st = quotation_effective_status(q, today)
-            net = compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled)["net_total"]
+            net = compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled, q.vat_percent)["net_total"]
             weight = 0.9 if st == "Approved" else 0.5 if st == "Sent" else 0.2
             weighted += net * weight
         forecast = r2(achieved + weighted)
-        quota = effective_quota(db, u, month_prefix)
+        quota = 0.0
+        for m in months:
+            q_m = effective_quota(db, u, m)
+            quota_by_month[m] += q_m
+            quota += q_m
+        quota = r2(quota)
         pct = int(round((achieved / quota) * 100)) if quota > 0 else 0
         if quota <= 0 or achieved >= quota * pace * 0.95:
             st_label = "On track"
@@ -143,13 +191,17 @@ def build_target_summary(db: Session, current_user: AppUser, month: Optional[str
             )
         )
 
-    team_target = r2(sum(s.quota for s in scoreboard))
+    # a salesperson only sees their own numbers; elsewhere a typed month target replaces that month's sum of quotas
+    customs = {m: None if is_sales_role(current_user) else custom_team_target(db, m) for m in months}
+    custom = customs[month_prefix] if single else None
+    team_target = r2(sum(customs[m] if customs[m] is not None else r2(quota_by_month[m]) for m in months))
     team_achieved = r2(sum(s.achieved for s in scoreboard))
     team_forecast = r2(sum(s.forecast for s in scoreboard))
     return TargetQuotaSummaryOut(
         month_label=month_label,
         pace_pct=int(round(pace * 100)),
         team_target=team_target,
+        team_target_custom=custom,
         achieved=team_achieved,
         forecast=team_forecast,
         gap=r2(max(0.0, team_target - team_achieved)),
@@ -160,16 +212,19 @@ def build_target_summary(db: Session, current_user: AppUser, month: Optional[str
 @users_router.get("/target-summary", response_model=TargetQuotaSummaryOut)
 def get_target_summary(
     month: Optional[str] = None,
+    to_month: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: AppUser = Depends(get_current_user),
 ):
-    return build_target_summary(db, current_user, month)
+    return build_target_summary(db, current_user, month, to_month)
 
 
 @users_router.get("/target-history", response_model=List[TargetHistoryMonth])
 def get_target_history(
     year: Optional[int] = None,
     month: Optional[int] = Query(default=None, ge=1, le=12),
+    from_month: Optional[str] = None,
+    to_month: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: AppUser = Depends(get_current_user),
 ):
@@ -179,7 +234,9 @@ def get_target_history(
     cy, cm = int(cur[:4]), int(cur[5:7])
     orders = db.query(SalesOrder).filter(SalesOrder.stage != "Cancelled").all()
 
-    if year is not None and month is not None:
+    if from_month:
+        keys = _range_or_400(db, from_month, to_month)[::-1]
+    elif year is not None and month is not None:
         keys = [f"{year:04d}-{month:02d}"]
     elif year is not None:
         keys = [f"{year:04d}-{m:02d}" for m in range(12, 0, -1)]
@@ -199,7 +256,7 @@ def get_target_history(
     if is_sales_role(current_user):
         users_q = users_q.filter(AppUser.username == current_user.username)
     users = users_q.order_by(AppUser.id.asc()).all()
-    net = {o.id: compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled)["net_total"] for o in orders}
+    net = {o.id: compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled, o.vat_percent)["net_total"] for o in orders}
 
     out: List[TargetHistoryMonth] = []
     for key in keys:
@@ -210,10 +267,11 @@ def get_target_history(
             )
             for u in users
         ]
-        tt, ta = r2(sum(p.quota for p in people)), r2(sum(p.achieved for p in people))
+        custom = None if is_sales_role(current_user) else custom_team_target(db, key)
+        tt, ta = custom if custom is not None else r2(sum(p.quota for p in people)), r2(sum(p.achieved for p in people))
         out.append(TargetHistoryMonth(
             month=key, month_label=date(int(key[:4]), int(key[5:]), 1).strftime("%B %Y"), is_current=key == cur,
-            team_target=tt, achieved=ta, pct=int(round(ta / tt * 100)) if tt > 0 else 0, people=people,
+            team_target=tt, team_target_custom=custom, achieved=ta, pct=int(round(ta / tt * 100)) if tt > 0 else 0, people=people,
         ))
     return out
 

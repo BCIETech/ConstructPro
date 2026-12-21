@@ -1,3 +1,4 @@
+import { notify } from '../../lib/notify';
 import React, { useState } from 'react';
 import { Plus, Edit2, Trash2, Check, X } from 'lucide-react';
 import { Modal } from './Modal';
@@ -94,7 +95,7 @@ export const CategoryManageModal: React.FC<CategoryManageModalProps> = ({
 
   const handleDelete = async (cat: ProductCategory) => {
     if (cat.product_count && cat.product_count > 0) {
-      alert(`Cannot delete category "${cat.name}" because it contains ${cat.product_count} products.`);
+      notify.error(`Cannot delete category "${cat.name}" because it contains ${cat.product_count} products.`);
       return;
     }
     if (window.confirm(`Are you sure you want to delete category "${cat.name}"?`)) {

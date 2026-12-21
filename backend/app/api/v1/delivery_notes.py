@@ -13,14 +13,13 @@ from app.schemas.sales_phase1 import (
     DeliveryNoteOut,
 )
 from app.services.sales_workflow_service import (
-    bill_for_trigger,
     can_access_salesperson,
-    compute_doc_totals,
     generate_doc_number,
     get_current_user,
     is_sales_role,
-    line_amount,
     line_size_text,
+    payment_gate,
+    so_milestones,
     log_activity,
     require_permission,
     today_str,
@@ -111,6 +110,9 @@ def create_delivery_note(
     so = db.query(SalesOrder).filter(SalesOrder.id == payload.sales_order_id).first()
     if not so:
         raise HTTPException(status_code=404, detail="Sales Order not found")
+    gate = payment_gate(so, so_milestones(so))
+    if gate["blocked"]:
+        raise HTTPException(status_code=400, detail=gate["message"])
 
     sol_map = {l.id: l for l in so.lines}
     dn_lines = []
@@ -197,26 +199,16 @@ def confirm_delivered(
     dn.delivered_date = d_date
     dn.received_by = payload.received_by.strip()
 
-    sub = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled)["subtotal"]
-    delivered_value = 0.0
     for dl in dn.lines:
         sol: SalesOrderLine = dl.sales_order_line
-        if not sol:
-            continue
-        sol.delivered_qty = min(int(sol.quantity), int(sol.delivered_qty or 0) + int(dl.quantity))
-        if sol.quantity > 0:
-            delivered_value += line_amount(sol.uom, sol.width_mm, sol.height_mm, sol.quantity, sol.unit_price) * (dl.quantity / sol.quantity)
-
-    all_delivered = all((l.delivered_qty or 0) >= (l.quantity or 0) for l in so.lines)
-    ratio = 1.0 if all_delivered else (delivered_value / sub if sub > 0 else 1.0)
+        if sol:
+            sol.delivered_qty = min(int(sol.quantity), int(sol.delivered_qty or 0) + int(dl.quantity))
 
     log_activity(db, d_date, f"{dn.dn_number} delivered – received by {dn.received_by}", f"/deliveries/{dn.id}")
-    invs = bill_for_trigger(db, so, "delivery", d_date, ratio=ratio, dn=dn)
 
     db.commit()
     db.refresh(dn)
-    hide_prices = current_user.role == "Project Manager"
     return {
-        "delivery_note": serialize_dn(db, dn, hide_prices=hide_prices),
-        "generated_invoices": [] if hide_prices else [{"id": i.id, "invoice_number": i.invoice_number, "amount": i.amount} for i in invs],
+        "delivery_note": serialize_dn(db, dn, hide_prices=(current_user.role == "Project Manager")),
+        "generated_invoices": [],
     }

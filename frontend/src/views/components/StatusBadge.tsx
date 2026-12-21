@@ -46,6 +46,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, style, classNa
     case 'In Progress':
     case 'Inprogress':
     case 'Waiting Deposit':
+    case 'Waiting Payment':
     case 'In Production':
     case 'Out for Delivery':
     case 'In Transit':
@@ -53,6 +54,16 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, style, classNa
     case 'Partially Paid':
     case 'Expired':
     case 'Needs to close':
+      badgeClass = 'erp-badge-amber';
+      break;
+    case 'Won':
+    case 'Ready to Deposit':
+      badgeClass = 'erp-badge-emerald';
+      break;
+    case 'Lost':
+      badgeClass = 'erp-badge-rose';
+      break;
+    case 'Pending Approval':
       badgeClass = 'erp-badge-amber';
       break;
     case 'Overdue':

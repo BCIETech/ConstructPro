@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { X, Maximize2, Minimize2 } from 'lucide-react';
 
 interface ModalProps {
   isOpen: boolean;
@@ -8,6 +8,8 @@ interface ModalProps {
   title: string;
   maxWidth?: string;
   style?: React.CSSProperties;
+  /** Show a button that toggles full screen. */
+  expandable?: boolean;
   children: React.ReactNode;
 }
 
@@ -17,9 +19,11 @@ export const Modal: React.FC<ModalProps> = ({
   title,
   maxWidth,
   style,
+  expandable,
   children,
 }) => {
   const [mounted, setMounted] = useState<boolean>(false);
+  const [full, setFull] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -52,11 +56,25 @@ export const Modal: React.FC<ModalProps> = ({
           margin: 'auto',
           ...(maxWidth ? { maxWidth } : {}),
           ...style,
+          transition: 'max-width .3s ease, max-height .3s ease, min-height .3s ease, border-radius .3s ease',
+          ...(full ? { maxWidth: '100vw', minHeight: '100vh', maxHeight: '100vh', borderRadius: 0 } : { minHeight: 0 }),
         }}
         onClick={e => e.stopPropagation()}
       >
         <div className="erp-modal-header">
           <h3 className="erp-modal-title">{title}</h3>
+          {expandable && (
+            <button
+              type="button"
+              onClick={() => setFull(f => !f)}
+              className="erp-modal-close-btn"
+              style={{ marginLeft: 'auto', marginRight: '6px' }}
+              aria-label={full ? 'Exit full screen' : 'Full screen'}
+              title={full ? 'Exit full screen' : 'Full screen'}
+            >
+              {full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </button>
+          )}
           <button
             onClick={onClose}
             className="erp-modal-close-btn"

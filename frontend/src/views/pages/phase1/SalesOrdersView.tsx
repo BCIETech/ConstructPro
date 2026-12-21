@@ -5,7 +5,7 @@ import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
 import { fmtDate, fmtMoney } from '../../../models/salesPhase1';
-import type { SalesOrder } from '../../../models/salesPhase1';
+import type { SalesOrder, SalesQuotation } from '../../../models/salesPhase1';
 
 import { AppSelect } from '@/components/ui/app-select';
 import { Input } from '@/components/ui/input';
@@ -13,6 +13,7 @@ export const SalesOrdersView: React.FC = () => {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
   const [orders, setOrders] = useState<SalesOrder[]>([]);
+  const [wonQuotes, setWonQuotes] = useState<SalesQuotation[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(true);
@@ -22,6 +23,9 @@ export const SalesOrdersView: React.FC = () => {
     try {
       const list = await api.get<SalesOrder[]>('/sales-orders/');
       setOrders(list);
+      // Won quotations not yet turned into an order are waiting for the deposit
+      const quotes = await api.get<SalesQuotation[]>('/sales-quotations/').catch(() => [] as SalesQuotation[]);
+      setWonQuotes(quotes.filter(q => q.status === 'Approved'));
     } finally {
       setLoading(false);
     }
@@ -41,6 +45,13 @@ export const SalesOrdersView: React.FC = () => {
     return true;
   });
 
+  const readyQuotes = wonQuotes.filter(q => {
+    if (statusFilter && statusFilter !== 'Ready to Deposit') return false;
+    const s = search.trim().toLowerCase();
+    return !s || `${q.quotation_number} ${q.customer_name} ${q.customer_company || ''}`.toLowerCase().includes(s);
+  });
+  const showOrders = !statusFilter || statusFilter !== 'Ready to Deposit';
+
   return (
     <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
       <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden' }}>
@@ -50,7 +61,7 @@ export const SalesOrdersView: React.FC = () => {
             <Input
               className="erp-input"
               style={{ paddingLeft: '32px' }}
-              placeholder="Search sales order..."
+              placeholder="Search order..."
               value={search}
               onChange={e => setSearch(e.target.value)}
             />
@@ -63,6 +74,7 @@ export const SalesOrdersView: React.FC = () => {
           >
             <option value="">All statuses</option>
             {[
+              'Ready to Deposit',
               'Waiting Deposit',
               'Ready to Produce',
               'In Production',
@@ -87,7 +99,7 @@ export const SalesOrdersView: React.FC = () => {
                 <th>Date</th>
                 <th>Customer</th>
                 <th>Quotation</th>
-                <th style={{ minWidth: '110px' }}>Delivery</th>
+                <th style={{ minWidth: '150px' }}>Progress</th>
                 <th style={{ textAlign: 'right' }}>Total</th>
                 <th style={{ textAlign: 'right' }}>Paid</th>
                 <th>Status</th>
@@ -97,19 +109,41 @@ export const SalesOrdersView: React.FC = () => {
               {loading ? (
                 <tr>
                   <td colSpan={8} style={{ textAlign: 'center', padding: '28px', color: 'var(--erp-text-muted)' }}>
-                    Loading sales orders...
+                    Loading orders...
                   </td>
                 </tr>
-              ) : filtered.length === 0 ? (
+              ) : filtered.length === 0 && readyQuotes.length === 0 ? (
                 <tr>
                   <td colSpan={8} style={{ textAlign: 'center', padding: '28px', color: 'var(--erp-text-muted)' }}>
-                    No sales orders found
+                    No orders found
                   </td>
                 </tr>
               ) : (
-                filtered.map(o => {
+                <>
+                {readyQuotes.map(q => (
+                  <tr key={`q-${q.id}`} style={{ cursor: 'pointer' }} onClick={() => navigate({ to: `/quotations/${q.id}` })}>
+                    <td style={{ color: 'var(--erp-text-muted)' }}>–</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(q.quote_date)}</td>
+                    <td>
+                      <div style={{ fontWeight: 700 }}>{q.customer_name}</div>
+                      {q.customer_company && q.customer_company !== q.customer_name && (
+                        <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)' }}>{q.customer_company}</div>
+                      )}
+                    </td>
+                    <td style={{ fontFamily: 'var(--erp-mono-font)', fontSize: '12.5px', whiteSpace: 'nowrap' }}>
+                      {q.quotation_number}
+                      <StatusBadge status="Won" style={{ marginLeft: '8px' }} />
+                    </td>
+                    <td />
+                    <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtMoney(q.grand_total || 0)}</td>
+                    <td style={{ textAlign: 'right' }}>{fmtMoney(0)}</td>
+                    <td><StatusBadge status="Ready to Deposit" /></td>
+                  </tr>
+                ))}
+                {showOrders && filtered.map(o => {
                   const total = o.grand_total || 0;
                   const paid = o.paid_amount || 0;
+                  const paidPct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
                   return (
                     <tr key={o.id} style={{ cursor: 'pointer' }} onClick={() => navigate({ to: `/orders/${o.id}` })}>
                       <td style={{ fontFamily: 'var(--erp-mono-font)', fontSize: '13px', whiteSpace: 'nowrap' }}>{o.order_number}</td>
@@ -120,29 +154,30 @@ export const SalesOrdersView: React.FC = () => {
                           <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)' }}>{o.customer_company}</div>
                         )}
                       </td>
-                      <td style={{ fontFamily: 'var(--erp-mono-font)', fontSize: '12.5px' }}>{o.quotation_number || '–'}</td>
+                      <td style={{ fontFamily: 'var(--erp-mono-font)', fontSize: '12.5px', whiteSpace: 'nowrap' }}>
+                        {o.quotation_number || '–'}
+                        {o.quotation_number && <StatusBadge status="Won" style={{ marginLeft: '8px' }} />}
+                      </td>
                       <td>
                         <div style={{ height: '7px', borderRadius: '6px', backgroundColor: '#eef2f7', overflow: 'hidden' }}>
-                          <div
-                            style={{
-                              height: '100%',
-                              width: `${o.delivery_pct}%`,
-                              backgroundColor: o.delivery_pct >= 100 ? '#16a34a' : '#f59e0b',
-                            }}
-                          />
+                          <div style={{ height: '100%', width: `${paidPct}%`, backgroundColor: paidPct >= 100 ? '#16a34a' : '#f59e0b' }} />
                         </div>
-                        <div style={{ fontSize: '11.5px', color: 'var(--erp-text-muted)', marginTop: '2px' }}>{o.delivery_pct}%</div>
+                        <div style={{ fontSize: '11.5px', color: 'var(--erp-text-muted)', marginTop: '2px' }}>
+                          {paidPct}% paid · {o.delivery_pct}% delivered
+                        </div>
                       </td>
                       <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtMoney(total)}</td>
                       <td style={{ textAlign: 'right', color: paid >= total - 0.05 && total > 0 ? '#16a34a' : undefined }}>
                         {fmtMoney(paid)}
                       </td>
                       <td>
-                        <StatusBadge status={o.status} />
+                        {/* one status: while the PM is blocked, payment is what the order waits on */}
+                        <StatusBadge status={o.payment_gate?.blocked && o.status !== 'Waiting Deposit' ? 'Waiting Payment' : o.status} />
                       </td>
                     </tr>
                   );
-                })
+                })}
+                </>
               )}
             </tbody>
           </table>
