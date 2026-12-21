@@ -48,6 +48,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, style, classNa
     case 'Waiting Deposit':
     case 'In Production':
     case 'Out for Delivery':
+    case 'In Transit':
     case 'Partially Delivered':
     case 'Partially Paid':
     case 'Expired':

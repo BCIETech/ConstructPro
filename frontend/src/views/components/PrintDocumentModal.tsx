@@ -143,24 +143,35 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
         className="wattana-print-bar"
         style={{
           position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: '54px',
-          backgroundColor: '#0f172a',
-          padding: '0 20px',
+          top: '14px',
+          right: '24px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'flex-end',
           gap: '10px',
           zIndex: 1001,
-          borderBottom: '1px solid #334155',
         }}
       >
-        <button type="button" className="erp-btn" onClick={onClose}>
+        <button
+          type="button"
+          className="erp-btn"
+          onClick={onClose}
+          style={{
+            backgroundColor: '#ffffff',
+            color: '#0f172a',
+            border: '1px solid #cbd5e1',
+            padding: '8px 16px',
+            fontWeight: 500,
+          }}
+        >
           <X size={15} /> Close
         </button>
-        <button type="button" className="erp-btn erp-btn-primary" onClick={() => window.print()}>
+        <button
+          type="button"
+          className="erp-btn erp-btn-primary"
+          onClick={() => window.print()}
+          style={{ padding: '8px 16px' }}
+        >
           <Printer size={15} /> Print / Save as PDF
         </button>
       </div>
@@ -185,27 +196,21 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
             display: 'flex',
             gap: '14px',
             alignItems: 'center',
-            borderBottom: '3px solid #0284c7',
+            borderBottom: '3px solid var(--erp-primary)',
             paddingBottom: '10px',
           }}
         >
-          <div
+          <img
+            src="/logo.png"
+            alt={company.company_name_en}
             style={{
-              width: '52px',
-              height: '52px',
+              width: '56px',
+              height: '56px',
               borderRadius: '10px',
-              backgroundColor: '#0284c7',
-              color: '#ffffff',
-              fontWeight: 800,
-              fontSize: '24px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+              objectFit: 'cover',
               flexShrink: 0,
             }}
-          >
-            W
-          </div>
+          />
           <div style={{ lineHeight: 1.5 }}>
             <div style={{ fontSize: '17px', fontWeight: 700 }}>{company.company_name_kh}</div>
             <div style={{ fontSize: '14px', fontWeight: 700 }}>{company.company_name_en}</div>
@@ -283,7 +288,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
           <>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
-                <tr style={{ backgroundColor: '#0284c7', color: '#ffffff' }}>
+                <tr style={{ backgroundColor: 'var(--erp-primary)', color: '#ffffff' }}>
                   <th style={{ padding: '7px 6px', textAlign: 'left' }}>#</th>
                   <th style={{ padding: '7px 6px', textAlign: 'left' }}>Description / បរិយាយ</th>
                   <th style={{ padding: '7px 6px', textAlign: 'left' }}>Size</th>
@@ -337,7 +342,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
                   display: 'flex',
                   justifyContent: 'space-between',
                   padding: '6px 8px',
-                  backgroundColor: '#0284c7',
+                  backgroundColor: 'var(--erp-primary)',
                   color: '#ffffff',
                   fontWeight: 700,
                   borderRadius: '4px',
@@ -385,7 +390,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
           <>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
-                <tr style={{ backgroundColor: '#0284c7', color: '#ffffff' }}>
+                <tr style={{ backgroundColor: 'var(--erp-primary)', color: '#ffffff' }}>
                   <th style={{ padding: '7px 6px', textAlign: 'left' }}>#</th>
                   <th style={{ padding: '7px 6px', textAlign: 'left' }}>Description / បរិយាយ</th>
                   <th style={{ padding: '7px 6px', textAlign: 'left' }}>Size</th>
@@ -427,7 +432,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
           <>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
-                <tr style={{ backgroundColor: '#0284c7', color: '#ffffff' }}>
+                <tr style={{ backgroundColor: 'var(--erp-primary)', color: '#ffffff' }}>
                   <th style={{ padding: '7px 6px', textAlign: 'left' }}>#</th>
                   <th style={{ padding: '7px 6px', textAlign: 'left' }}>Description / បរិយាយ</th>
                   <th style={{ padding: '7px 6px', textAlign: 'right' }}>Amount</th>
@@ -466,7 +471,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
                   display: 'flex',
                   justifyContent: 'space-between',
                   padding: '6px 8px',
-                  backgroundColor: '#0284c7',
+                  backgroundColor: 'var(--erp-primary)',
                   color: '#ffffff',
                   fontWeight: 700,
                   borderRadius: '4px',
@@ -490,7 +495,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
           <>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
-                <tr style={{ backgroundColor: '#0284c7', color: '#ffffff' }}>
+                <tr style={{ backgroundColor: 'var(--erp-primary)', color: '#ffffff' }}>
                   <th style={{ padding: '7px 6px', textAlign: 'left' }}>Description</th>
                   <th style={{ padding: '7px 6px', textAlign: 'right' }}>Amount received</th>
                 </tr>
@@ -512,7 +517,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
                   display: 'flex',
                   justifyContent: 'space-between',
                   padding: '6px 8px',
-                  backgroundColor: '#0284c7',
+                  backgroundColor: 'var(--erp-primary)',
                   color: '#ffffff',
                   fontWeight: 700,
                   borderRadius: '4px',

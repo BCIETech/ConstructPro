@@ -183,8 +183,7 @@ export const QuotationDetailView: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    className="erp-btn"
-                    style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', color: '#ffffff' }}
+                    className="erp-btn erp-btn-primary"
                     disabled={busy}
                     onClick={() => handleAction(`/sales-quotations/${quote.id}/approve`)}
                   >
