@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ConstructPro process flow</title><style>body{font:16px/1.5 "Segoe UI",Arial,sans-serif;color:#1e293b;background:#fff;max-width:1100px;margin:0 auto;padding:32px 20px}
+h1{font-size:30px;margin:0 0 8px}h2{font-size:21px;margin:0 0 8px}section{padding:28px 0;border-top:1px solid #e2e8f0}
+figure{margin:16px 0;overflow-x:auto;text-align:center}pre.mermaid{margin:0;font-family:inherit}
+.key{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0}.key li{padding:4px 12px;border:1px solid;border-radius:6px;font-size:14px}
+.green{background:#dcfce7;border-color:#16a34a}.purple{background:#ede9fe;border-color:#7c3aed}.red{background:#fee2e2;border-color:#dc2626}.grey{background:#f1f5f9;border-color:#64748b}.yellow{background:#fef9c3;border-color:#ca8a04}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{border:1px solid #cbd5e1;padding:8px 10px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+@media print{body{max-width:none;padding:0}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}section{break-before:page;border:0;padding:0}figure{overflow:visible}figure svg{max-height:225mm!important;max-width:100%!important}}</style></head><body>
+<h1>ConstructPro process flow</h1>
+<p>How the system works from first customer contact to final payment, drawn from the code as of 22 December 2026.</p>
+<ul class="key"><li class="green">Sales</li><li class="purple">Owner</li><li class="red">Project Manager</li><li class="grey">Done automatically by the system</li><li class="yellow">Decision or check</li></ul>
+<p>The Owner can also do every Sales and Project Manager step.</p>
+<section><h2>1. Whole system, end to end</h2>
+<p>The main path. Each stage is explained in its own diagram below.</p>
+<figure><pre class="mermaid">flowchart TD
+    A[Add customer and contacts]:::sales --&gt; B[Create quotation&lt;br/&gt;Draft]:::sales
+    B --&gt; C{Owner approves?}:::check
+    C -- Return to draft --&gt; B
+    C -- Approve and send --&gt; D[Quotation sent to customer]:::owner
+    D --&gt; E{Customer answer}:::check
+    E -- Wants changes --&gt; B
+    E -- Lost --&gt; X([Rejected, reason saved]):::stop
+    E -- Won --&gt; F[Convert to sales order]:::sales
+    F --&gt; G[Create amounts due&lt;br/&gt;30% deposit and 50% production]:::auto
+    G --&gt; H[Collect payment, print receipt]:::sales
+    H --&gt; I{30% and 50%&lt;br/&gt;fully paid?}:::check
+    I -- No --&gt; H
+    I -- Yes --&gt; J[Start production]:::pm
+    J --&gt; K[Mark ready for delivery]:::pm
+    K --&gt; L[Create delivery note&lt;br/&gt;driver, vehicle, quantities]:::pm
+    L --&gt; M[Out for delivery]:::pm
+    M --&gt; N[Confirm delivered&lt;br/&gt;and who received it]:::pm
+    N --&gt; O[Create amount due&lt;br/&gt;final 20%]:::auto
+    N --&gt; P{Anything left&lt;br/&gt;to deliver?}:::check
+    P -- Yes --&gt; L
+    O --&gt; Q[Collect final payment]:::sales
+    P -- No --&gt; R{Order fully paid?}:::check
+    Q --&gt; R
+    R -- No --&gt; Q
+    R -- Yes --&gt; S([Order closed]):::done
+
+    classDef sales fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef owner fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef pm fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    classDef auto fill:#f1f5f9,stroke:#64748b,color:#1e293b
+    classDef check fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef stop fill:#e2e8f0,stroke:#475569,color:#0f172a
+    classDef done fill:#16a34a,stroke:#14532d,color:#ffffff
+</pre></figure>
+<p>The 30% / 50% / 20% split is the starting payment policy. The Owner can change it in Settings.</p>
+</section><section><h2>2. Who does what</h2>
+<figure><pre class="mermaid">flowchart LR
+    S([Sales]):::sales
+    O([Owner]):::owner
+    P([Project Manager]):::pm
+
+    S --&gt; S1[Customers and follow-ups&lt;br/&gt;own customers only]:::sales
+    S --&gt; S2[Quotations and orders&lt;br/&gt;own only]:::sales
+    S --&gt; S3[Record payments, send reminders]:::sales
+    S --&gt; S4[See own target and production status]:::sales
+
+    O --&gt; O1[Approve quotations]:::owner
+    O --&gt; O2[Reverse payments, cancel amounts due]:::owner
+    O --&gt; O3[Set order cost, targets and quotas]:::owner
+    O --&gt; O4[Payment policy, company profile, export]:::owner
+    O --&gt; O5[Everything Sales and Project Manager can do]:::owner
+
+    P --&gt; P1[Start production, mark ready]:::pm
+    P --&gt; P2[Create and dispatch delivery notes]:::pm
+    P --&gt; P3[Confirm delivery]:::pm
+
+    classDef sales fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef owner fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef pm fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+</pre></figure>
+</section><section><h2>3. Customer and follow-up</h2>
+<figure><pre class="mermaid">flowchart TD
+    A[Enter company, person, phone]:::sales --&gt; B{Company already exists?}:::check
+    B -- Yes --&gt; C[Open that customer and&lt;br/&gt;add the person as a contact]:::sales
+    B -- No --&gt; D{Phone already used?}:::check
+    D -- Yes --&gt; E{Save anyway?}:::check
+    E -- No --&gt; C
+    E -- Yes --&gt; F
+    D -- No --&gt; F[Customer saved&lt;br/&gt;with main contact and salesperson]:::auto
+    F --&gt; G[Log a call, visit, Telegram or note]:::sales
+    G --&gt; H{Follow-up date set?}:::check
+    H -- No --&gt; I([Kept in customer history]):::auto
+    H -- Yes --&gt; J[Shows on follow-up list&lt;br/&gt;from 7 days before, until done]:::auto
+    J --&gt; K[Contact customer, mark done]:::sales
+    F --&gt; L[Create quotation]:::sales
+    L --&gt; M[Follow-up list also shows&lt;br/&gt;quotes unanswered for 3 days&lt;br/&gt;and quotes expiring within 3 days]:::auto
+
+    classDef sales fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef auto fill:#f1f5f9,stroke:#64748b,color:#1e293b
+    classDef check fill:#fef9c3,stroke:#ca8a04,color:#713f12
+</pre></figure>
+</section><section><h2>4. Quotation status</h2>
+<figure><pre class="mermaid">stateDiagram-v2
+    [*] --&gt; Draft: Create, valid 15 days by default
+    Draft --&gt; PendingApproval: Sales requests approval
+    PendingApproval --&gt; Draft: Owner returns it
+    PendingApproval --&gt; Sent: Owner approves and sends
+    Draft --&gt; Sent: Owner marks as sent
+    Sent --&gt; Approved: Customer says yes (Won)
+    Sent --&gt; Rejected: Customer says no (Lost)
+    Sent --&gt; Draft: Revise, version +1
+    Rejected --&gt; Draft: Revise, version +1
+    Expired --&gt; Draft: Revise, version +1
+    Draft --&gt; Expired: Valid-until date passed
+    PendingApproval --&gt; Expired: Valid-until date passed
+    Sent --&gt; Expired: Valid-until date passed
+    Approved --&gt; Converted: Convert to order
+    Converted --&gt; [*]
+    PendingApproval: Pending Approval
+</pre></figure>
+</section><section><h2>5. Order and production, with the payment check</h2>
+<p>The workshop cannot move an order forward while a payment due at that stage is unpaid.</p>
+<figure><pre class="mermaid">flowchart TD
+    A[Approved quotation]:::sales --&gt; B[Convert to order&lt;br/&gt;delivery date, customer PO number]:::sales
+    B --&gt; C[Order confirmed&lt;br/&gt;amounts due created]:::auto
+    C --&gt; D{All stages due&lt;br/&gt;so far paid?}:::check
+    D -- No --&gt; E[Status: Waiting Deposit&lt;br/&gt;production is blocked]:::stop
+    E --&gt; F[Collect payment]:::sales
+    F --&gt; D
+    D -- Yes --&gt; G[Status: Ready to Produce]:::auto
+    G --&gt; H[Start production&lt;br/&gt;target ready date +10 days]:::pm
+    H --&gt; I[Status: In Production]:::auto
+    I --&gt; J{Any payment due&lt;br/&gt;at this stage unpaid?}:::check
+    J -- Yes --&gt; K[Collect payment]:::sales
+    K --&gt; J
+    J -- No --&gt; L[Mark ready for delivery]:::pm
+    L --&gt; M([Status: Ready for Delivery]):::auto
+
+    classDef sales fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef pm fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    classDef auto fill:#f1f5f9,stroke:#64748b,color:#1e293b
+    classDef check fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef stop fill:#ffedd5,stroke:#ea580c,color:#7c2d12
+</pre></figure>
+</section><section><h2>6. Delivery</h2>
+<figure><pre class="mermaid">flowchart TD
+    A[Order is Ready for Delivery]:::auto --&gt; B{Payment due before&lt;br/&gt;delivery unpaid?}:::check
+    B -- Yes --&gt; C[Collect payment]:::sales
+    C --&gt; B
+    B -- No --&gt; D[Create delivery note&lt;br/&gt;date, driver, vehicle, quantities]:::pm
+    D --&gt; E{Quantity more than&lt;br/&gt;what is left?}:::check
+    E -- Yes --&gt; D
+    E -- No --&gt; F[Scheduled]:::auto
+    F --&gt; G[Mark In Transit]:::pm
+    G --&gt; H[Confirm delivered&lt;br/&gt;date and receiver name]:::pm
+    H --&gt; I[Delivered quantities updated]:::auto
+    I --&gt; J[First delivery creates&lt;br/&gt;the on-delivery amount due]:::auto
+    I --&gt; K{All items delivered?}:::check
+    K -- No --&gt; L[Status: Partially Delivered]:::auto
+    L --&gt; B
+    K -- Yes --&gt; M{Order fully paid?}:::check
+    J --&gt; N[Collect final payment]:::sales
+    N --&gt; M
+    M -- No --&gt; O[Status: Delivered]:::auto
+    O --&gt; N
+    M -- Yes --&gt; P([Status: Closed]):::done
+
+    classDef sales fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef pm fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    classDef auto fill:#f1f5f9,stroke:#64748b,color:#1e293b
+    classDef check fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef done fill:#16a34a,stroke:#14532d,color:#ffffff
+</pre></figure>
+</section><section><h2>7. Payment and receipt</h2>
+<figure><pre class="mermaid">flowchart TD
+    A[Order reaches a payment stage]:::auto --&gt; B[Amount due created&lt;br/&gt;shown in Still to collect]:::auto
+    B --&gt; C[Send reminder if needed]:::sales
+    B --&gt; D[Record payment&lt;br/&gt;amount, method, reference]:::sales
+    C --&gt; D
+    D --&gt; E{Above 0 and not more&lt;br/&gt;than the balance?}:::check
+    E -- No --&gt; D
+    E -- Yes --&gt; F[Receipt created and&lt;br/&gt;activity logged]:::auto
+    F --&gt; G{Stage fully paid?}:::check
+    G -- No --&gt; H[Partially Paid]:::auto
+    H --&gt; D
+    G -- Yes --&gt; I([Paid, payment check opens]):::done
+    F -. Wrong entry .-&gt; J[Reverse payment with reason]:::owner
+    J --&gt; B
+    B -. Amount not wanted, no payment yet .-&gt; K[Cancel amount with reason]:::owner
+
+    classDef sales fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef owner fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef auto fill:#f1f5f9,stroke:#64748b,color:#1e293b
+    classDef check fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef done fill:#16a34a,stroke:#14532d,color:#ffffff
+</pre></figure>
+<p>A cancelled amount is not created again automatically, and it does not count as paid. If the stage blocks production, the order stays blocked until payment for that stage is recorded.</p>
+</section><section><h2>8. Cancel an order</h2>
+<figure><pre class="mermaid">flowchart TD
+    A[Ask to cancel, give reason]:::sales --&gt; B{Goods delivered&lt;br/&gt;or on the way?}:::check
+    B -- Yes --&gt; C([Cannot cancel]):::stop
+    B -- No --&gt; D{Money already received?}:::check
+    D -- No --&gt; F[Order cancelled]:::auto
+    D -- Yes --&gt; E{Is it the Owner?}:::check
+    E -- No --&gt; G([Only the Owner can cancel]):::stop
+    E -- Yes --&gt; F
+    F --&gt; H[Amounts with no payment are cancelled]:::auto
+    F --&gt; I[If money was received, the refund&lt;br/&gt;is handled outside the system]:::owner
+
+    classDef sales fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef owner fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef auto fill:#f1f5f9,stroke:#64748b,color:#1e293b
+    classDef check fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef stop fill:#ffedd5,stroke:#ea580c,color:#7c2d12
+</pre></figure>
+</section><section><h2>9. Targets and settings</h2>
+<figure><pre class="mermaid">flowchart LR
+    A[Set monthly quota&lt;br/&gt;per salesperson]:::owner --&gt; D[Target and Quota page]:::auto
+    B[Orders not cancelled&lt;br/&gt;by order month, before VAT]:::auto --&gt;|Achieved| D
+    C[Open quotations, weighted&lt;br/&gt;Approved 90%, Sent 50%, others 20%]:::auto --&gt;|Forecast| D
+    D --&gt; E([On track / Needs to close / Behind]):::auto
+
+    F[Edit payment policy]:::owner --&gt; G{Adds up to 100%?}:::check
+    G -- No --&gt; F
+    G -- Yes --&gt; H{Already used&lt;br/&gt;by an order?}:::check
+    H -- No --&gt; I[Current policy updated]:::auto
+    H -- Yes --&gt; J[New version for new orders&lt;br/&gt;old orders keep theirs]:::auto
+
+    classDef owner fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef auto fill:#f1f5f9,stroke:#64748b,color:#1e293b
+    classDef check fill:#fef9c3,stroke:#ca8a04,color:#713f12
+</pre></figure>
+</section><section><h2>10. How the parts connect, and Telegram messages</h2>
+<figure><pre class="mermaid">sequenceDiagram
+    actor U as User
+    participant W as Web app (React, nginx)
+    participant A as API (FastAPI)
+    participant D as PostgreSQL
+    participant T as Telegram
+    actor G as Subscribed chat
+
+    G-&gt;&gt;T: /start with join code
+    A-&gt;&gt;T: Checks for new messages
+    T--&gt;&gt;A: Subscription request
+    A-&gt;&gt;D: Save chat
+    U-&gt;&gt;W: Click an action
+    W-&gt;&gt;A: Request with the selected user
+    A-&gt;&gt;A: Check role and business rules
+    alt Not allowed
+        A--&gt;&gt;W: Error message
+    else Allowed
+        A-&gt;&gt;D: Save change and activity log
+        A--&gt;&gt;W: Updated data
+        W--&gt;&gt;U: Screen refreshes
+        A-&gt;&gt;T: Send logged activity
+        T-&gt;&gt;G: Notification
+    end
+</pre></figure>
+<p>Telegram works only when a bot token is set. A failed message never stops the user's action.</p>
+</section><section><h2>11. Projects, stock and purchasing (no screen in the menu)</h2>
+<p>This older flow still exists in the API and database, but the current web app has no route to it. It is not linked to sales orders: starting production does not reserve or use stock.</p>
+<figure><pre class="mermaid">flowchart TD
+    A[Older quotation approved]:::old --&gt; B[Project created or marked Closed Won]:::old
+    B --&gt; C[Add windows and doors&lt;br/&gt;with sizes]:::old
+    C --&gt; D[Calculate materials&lt;br/&gt;profile, glass, seal, locks, corners]:::old
+    D --&gt; E{Enough stock?}:::check
+    E -- Yes --&gt; F[Reserve materials]:::old
+    E -- No --&gt; G[Create purchase order&lt;br/&gt;for shortages]:::old
+    G --&gt; H[Receive purchase order]:::old
+    H --&gt; I[Stock increased&lt;br/&gt;Receipt movement saved]:::old
+    I --&gt; F
+    F --&gt; J[Issue materials and wastage]:::old
+    J --&gt; K[Tasks, worker hours, project payments]:::old
+    K --&gt; L([Reports: profit, material use, delays]):::old
+    M[Barcode lookup, stock in, stock out, adjustment]:::old --&gt; I2[Material stock balance]:::old
+    I --&gt; I2
+    J --&gt; I2
+
+    classDef old fill:#f8fafc,stroke:#94a3b8,color:#334155,stroke-dasharray:4 3
+    classDef check fill:#fef9c3,stroke:#ca8a04,color:#713f12
+</pre></figure>
+</section><section><h2>Where the code does not match the expected process</h2>
+<table><tr><th>Finding</th><th>Where</th></tr><tr><td>Recording material use on a project fails, because <code>StockMovement</code> is used but not imported.</td><td><code>backend/app/api/v1/projects.py</code>, <code>consume-materials</code></td></tr><tr><td>There is no login. The user is chosen from a list, and the API trusts the <code>X-User-Id</code> header; a missing or unknown user is treated as the Owner.</td><td><code>get_current_user</code> in <code>sales_workflow_service.py</code></td></tr><tr><td>The older project, stock and purchasing endpoints check no role at all.</td><td><code>projects.py</code>, <code>materials.py</code>, <code>purchasing.py</code></td></tr><tr><td>Changing an order, and changing an amount due, work in the API but have no button.</td><td><code>amend</code> in <code>sales_orders.py</code>, <code>revise</code> in <code>invoices.py</code></td></tr><tr><td>The Project Manager role is described as "no prices", but the order list sends prices to that role on purpose.</td><td><code>list_sales_orders</code> in <code>sales_orders.py</code>, <code>AuthContext.tsx</code></td></tr><tr><td>The main README describes the older project flow, not the sales flow the app now uses.</td><td><code>README.md</code></td></tr></table></section>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script>mermaid.initialize({startOnLoad:true,theme:'neutral',fontFamily:'"Segoe UI", Arial, sans-serif'})</script>
+</body></html>
