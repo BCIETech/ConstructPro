@@ -120,7 +120,7 @@ export const TargetQuotaView: React.FC = () => {
   const people = summary.scoreboard.filter(r => r.full_name.toLowerCase().includes(search.trim().toLowerCase()));
 
   return (
-    <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
+    <div className="erp-content" style={{ display: 'block', padding: '20px 24px 36px', overflowY: 'auto', flex: 1 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
         <div style={{ display: 'inline-flex', padding: '3px', gap: '3px', border: '1px solid var(--erp-border)', borderRadius: '10px', backgroundColor: 'var(--erp-surface)' }}>
           {([['overall', 'Overall'], ['user', 'By user']] as const).map(([k, label]) => (

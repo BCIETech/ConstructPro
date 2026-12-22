@@ -107,7 +107,7 @@ export const QuotationDetailView: React.FC = () => {
   const isRisky = quote.customer_rating === 'C' || quote.customer_rating === 'D';
 
   return (
-    <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
+    <div className="erp-content" style={{ display: 'block', padding: '20px 24px 36px', overflowY: 'auto', flex: 1 }}>
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>

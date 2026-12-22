@@ -1,5 +1,6 @@
 """Phase 1 Role-Adaptive Dashboard & Sidebar Badge Counts API."""
 
+from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, Depends
@@ -7,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.sales_users import build_target_summary
 from app.core.database import get_db
-from app.models.entities import ActivityLog, AppUser, Customer, DeliveryNote, Invoice, Payment, Quotation, SalesOrder
+from app.models.entities import ActivityLog, AppUser, CatalogItem, Customer, DeliveryNote, Invoice, Payment, Quotation, SalesOrder
 from app.services.sales_workflow_service import (
     compute_customer_stats,
     compute_doc_totals,
@@ -209,10 +210,87 @@ def get_role_dashboard(
 
     target_summary = build_target_summary(db, current_user)
 
+    # --- Visual Analytics Aggregations ---
+    today_dt = date.fromisoformat(today)
+    # 1. Last 6 months Sales vs Cash Collected trend
+    months_seq = []
+    y, m = today_dt.year, today_dt.month
+    for _ in range(6):
+        months_seq.append((y, m))
+        m -= 1
+        if m == 0:
+            m = 12
+            y -= 1
+    months_seq.reverse()
+
+    monthly_trend = []
+    for yr, mo in months_seq:
+        ym = f"{yr:04d}-{mo:02d}"
+        lbl = date(yr, mo, 1).strftime("%b")
+        m_orders = [o for o in all_orders if o.stage != "Cancelled" and (o.order_date or "").startswith(ym)]
+        m_sales = r2(sum(compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled, o.vat_percent)["grand_total"] for o in m_orders))
+        m_collected = r2(sum(float(p.amount or 0.0) for p in all_pays if (p.payment_date or "").startswith(ym)))
+        monthly_trend.append({
+            "month": ym,
+            "label": lbl,
+            "sales": m_sales,
+            "collected": m_collected,
+            "order_count": len(m_orders),
+        })
+
+    # 2. Revenue by Product Category
+    cat_by_code = {ci.code: ci.category for ci in db.query(CatalogItem).all()}
+    cat_totals = {}
+    period_orders = [o for o in all_orders if o.stage != "Cancelled" and (not ranged or in_period(o.order_date))]
+    for o in period_orders:
+        for ln in o.lines:
+            cat = cat_by_code.get(ln.catalog_item_code, "Other")
+            if ln.uom == "m²" and (ln.width_mm or 0) > 0 and (ln.height_mm or 0) > 0:
+                bqty = (ln.width_mm * ln.height_mm / 1_000_000.0) * (ln.quantity or 0)
+            elif ln.uom == "m" and (ln.width_mm or 0) > 0:
+                bqty = (ln.width_mm / 1000.0) * (ln.quantity or 0)
+            else:
+                bqty = float(ln.quantity or 0)
+            amt = bqty * float(ln.unit_price or 0.0)
+            cat_totals[cat] = r2(cat_totals.get(cat, 0.0) + amt)
+    cat_sum = sum(cat_totals.values()) or 1.0
+    revenue_by_category = [
+        {"category": k, "amount": v, "pct": int(round((v / cat_sum) * 100))}
+        for k, v in sorted(cat_totals.items(), key=lambda kv: kv[1], reverse=True)[:6]
+    ]
+
+    # 3. Top Customers by Sales
+    top_customers = []
+    for c in all_customers:
+        st = compute_customer_stats(c, today)
+        if st["total_sales"] > 0:
+            top_customers.append({
+                "id": c.id,
+                "name": c.company or c.name,
+                "rating": st["rating"],
+                "total_sales": st["total_sales"],
+                "outstanding": st["outstanding"],
+            })
+    top_customers.sort(key=lambda x: x["total_sales"], reverse=True)
+    top_customers = top_customers[:5]
+
+    # 4. Collection Health
+    total_invoiced = r2(sum(float(i.amount or 0.0) for i in all_invs))
+    total_collected = r2(sum(float(p.amount or 0.0) for p in all_pays))
+    collection_rate = int(round((total_collected / total_invoiced) * 100)) if total_invoiced > 0 else 0
+
     return {
         "role": current_user.role,
         "period": {"from": date_from, "to": date_to},
         "user_name": current_user.full_name,
+        "analytics": {
+            "monthly_trend": monthly_trend,
+            "revenue_by_category": revenue_by_category,
+            "top_customers": top_customers,
+            "total_invoiced": total_invoiced,
+            "total_collected": total_collected,
+            "collection_rate": min(100, collection_rate),
+        },
         "kpis": {
             "sales_30d": sales_30d,
             "orders_30d_count": len(last30_orders),

@@ -6,6 +6,13 @@ import { useAuth } from '../../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
 import { PaymentRatingBadge } from '../../components/PaymentRatingBadge';
 import { FollowUpsCard } from '../../components/FollowUpsCard';
+import {
+  SalesTrendChart,
+  CollectionDonutCard,
+  CategoryRevenueCard,
+  TopCustomersCard,
+  type DashboardAnalytics,
+} from '../../components/DashboardAnalyticsCharts';
 import { AppSelect } from '@/components/ui/app-select';
 import { DatePicker } from '@/components/ui/date-picker';
 import { addDaysYmd, fmtDate, fmtMoney, quoteStatusLabel, todayYmd } from '../../../models/salesPhase1';
@@ -15,6 +22,7 @@ interface DashboardData {
   role: string;
   period?: { from?: string | null; to?: string | null };
   user_name: string;
+  analytics?: DashboardAnalytics;
   kpis: {
     sales_30d: number;
     orders_30d_count: number;
@@ -232,7 +240,7 @@ export const Phase1DashboardView: React.FC = () => {
   if (role === 'Sales') {
     const me = target_summary.scoreboard[0];
     return (
-      <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
+      <div className="erp-content" style={{ display: 'block', padding: '20px 24px 36px', overflowY: 'auto', flex: 1 }}>
         {periodBar}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
           <KpiCard label={`Target – ${target_summary.month_label}`} value={fmtMoney(me?.quota || 0)} />
@@ -368,7 +376,7 @@ export const Phase1DashboardView: React.FC = () => {
 
   // --- OWNER: FULL DASHBOARD ---
   return (
-    <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
+    <div className="erp-content" style={{ display: 'block', padding: '20px 24px 36px', overflowY: 'auto', flex: 1 }}>
       {periodBar}
       {/* 5 KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '14px' }}>
@@ -378,6 +386,19 @@ export const Phase1DashboardView: React.FC = () => {
         <KpiCard label="Receivables (unpaid)" value={fmtMoney(kpis.receivables)} sub={`${kpis.open_invoices_count} invoices open`} />
         <KpiCard label="Overdue" value={fmtMoney(kpis.overdue_total)} sub={`${kpis.overdue_count} invoices past due`} tone="red" />
       </div>
+
+      {/* Primary Visual Analytics: 6-Month Trend + Collection Rate Donut */}
+      {data.analytics && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1fr)', gap: '16px', marginTop: '16px' }}>
+          <SalesTrendChart data={data.analytics.monthly_trend} />
+          <CollectionDonutCard
+            totalInvoiced={data.analytics.total_invoiced}
+            totalCollected={data.analytics.total_collected}
+            overdue={kpis.overdue_total}
+            collectionRate={data.analytics.collection_rate}
+          />
+        </div>
+      )}
 
       {/* Sales Target Scoreboard */}
       <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden', marginTop: '16px', flexShrink: 0 }}>
@@ -419,6 +440,14 @@ export const Phase1DashboardView: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {/* Product Category Revenue + Top Customers Analytics */}
+      {data.analytics && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px', marginTop: '16px' }}>
+          <CategoryRevenueCard items={data.analytics.revenue_by_category} />
+          <TopCustomersCard customers={data.analytics.top_customers} />
+        </div>
+      )}
 
       {/* Invoices due & Aging + Ratings */}
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1fr)', gap: '16px', marginTop: '16px' }}>

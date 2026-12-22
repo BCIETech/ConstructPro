@@ -88,7 +88,7 @@ export const DeliveryNoteDetailView: React.FC = () => {
   }
 
   return (
-    <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
+    <div className="erp-content" style={{ display: 'block', padding: '20px 24px 36px', overflowY: 'auto', flex: 1 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
         <button type="button" className="erp-btn" onClick={() => navigate({ to: '/deliveries' })}>
           <ArrowLeft size={14} /> Delivery Notes
@@ -98,11 +98,11 @@ export const DeliveryNoteDetailView: React.FC = () => {
             <Printer size={14} /> Print delivery note
           </button>
           {can('manage_deliveries') && dn.status === 'Scheduled' && (
-            <button type="button" className="erp-btn" disabled={busy} onClick={handleMarkOut}>
+            <button type="button" className="erp-btn erp-btn-primary" disabled={busy} onClick={handleMarkOut}>
               <Truck size={14} /> Mark In Transit
             </button>
           )}
-          {can('manage_deliveries') && dn.status !== 'Delivered' && (
+          {can('manage_deliveries') && (dn.status === 'In Transit' || dn.status === 'Out for Delivery') && (
             <button
               type="button"
               className="erp-btn erp-btn-primary"
