@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models.entities import Customer
 from app.schemas.schemas import CustomerCreate, CustomerUpdate, CustomerOut
+from app.services.sales_workflow_service import sync_main_contact
 
 router = APIRouter()
 
@@ -15,6 +16,7 @@ def get_customers(db: Session = Depends(get_db)):
 def create_customer(payload: CustomerCreate, db: Session = Depends(get_db)):
     customer = Customer(**payload.model_dump())
     db.add(customer)
+    sync_main_contact(customer)
     db.commit()
     db.refresh(customer)
     return customer
@@ -31,8 +33,10 @@ def update_customer(customer_id: int, payload: CustomerUpdate, db: Session = Dep
     customer = db.query(Customer).filter(Customer.id == customer_id).first()
     if not customer:
         raise HTTPException(status_code=404, detail="Customer not found")
-    for key, val in payload.model_dump(exclude_unset=True).items():
+    data, old_name = payload.model_dump(exclude_unset=True), customer.name
+    for key, val in data.items():
         setattr(customer, key, val)
+    sync_main_contact(customer, data, old_name)
     db.commit()
     db.refresh(customer)
     return customer

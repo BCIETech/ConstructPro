@@ -30,7 +30,6 @@ from app.models.entities import (
     DeliveryNoteLine,
     Invoice,
     Payment,
-    PaymentTerm,
     Quotation,
     QuotationLine,
     SalesOrder,
@@ -39,10 +38,11 @@ from app.models.entities import (
 from app.services.sales_workflow_service import (
     DEFAULT_QUOTE_NOTES,
     add_days_ymd,
-    bill_for_trigger,
     compute_doc_totals,
+    ensure_due_records,
     generate_doc_number,
     log_activity,
+    standard_term,
     today_str,
 )
 
@@ -149,7 +149,7 @@ def _make_order_from_quote(db, catalog_map, customer, salesperson, term_id, orde
     db.flush()
     q.sales_order_id = so.id
     log_activity(db, order_date, f"{q.quotation_number} converted to Sales Order {so.order_number}", f"/orders/{so.id}")
-    bill_for_trigger(db, so, "order", order_date)
+    ensure_due_records(db, so)
     db.refresh(so)
     return so
 
@@ -177,7 +177,7 @@ def _start_production(db, so: SalesOrder, start_date: str):
     so.prod_start_date = start_date
     so.ready_date = add_days_ymd(start_date, 10)
     log_activity(db, start_date, f"{so.order_number} production started", f"/orders/{so.id}")
-    bill_for_trigger(db, so, "production", start_date)
+    ensure_due_records(db, so)
     db.refresh(so)
 
 
@@ -228,14 +228,7 @@ def seed_production_board(reset: bool = False):
         sales_user = db.query(AppUser).filter(AppUser.role == "Sales", AppUser.is_active == True).first()
         salesperson = sales_user.username if sales_user else "Rotha"
 
-        terms = db.query(PaymentTerm).order_by(PaymentTerm.id.asc()).all()
-        if not terms:
-            # Ensure default terms exist via settings helper
-            from app.api.v1.settings import get_payment_terms
-            get_payment_terms(db)
-            terms = db.query(PaymentTerm).order_by(PaymentTerm.id.asc()).all()
-        t_standard = terms[0].id
-        t_contractor = terms[1].id if len(terms) > 1 else terms[0].id
+        t_standard = t_contractor = standard_term(db).id
 
         catalog_map = {ci.code: ci for ci in db.query(CatalogItem).all()}
         today = today_str()

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { PaymentRatingBadge } from './PaymentRatingBadge';
 import { fmtMoney } from '../../models/salesPhase1';
 
 export interface MonthlyTrendPoint {
@@ -20,7 +19,6 @@ export interface CategoryRevenueItem {
 export interface TopCustomerItem {
   id: number;
   name: string;
-  rating: string;
   total_sales: number;
   outstanding: number;
 }
@@ -156,7 +154,7 @@ export const SalesTrendChart: React.FC<{ data: MonthlyTrendPoint[] }> = ({ data 
                         pointerEvents: 'none',
                       }}
                     >
-                      <div style={{ fontWeight: 600, marginBottom: '2px' }}>
+                      <div style={{ marginBottom: '2px' }}>
                         {d.label} ({d.order_count} orders)
                       </div>
                       <div>Sales: {fmtMoney(d.sales)}</div>
@@ -197,7 +195,7 @@ export const SalesTrendChart: React.FC<{ data: MonthlyTrendPoint[] }> = ({ data 
                       }}
                     />
                   </div>
-                  <div style={{ fontSize: '12px', color: hovered ? 'var(--erp-text-main)' : 'var(--erp-text-muted)', marginTop: '8px', fontWeight: hovered ? 600 : 400 }}>
+                  <div style={{ fontSize: '12px', color: hovered ? 'var(--erp-text-main)' : 'var(--erp-text-muted)', marginTop: '8px' }}>
                     {d.label}
                   </div>
                 </div>
@@ -216,14 +214,21 @@ export const SalesTrendChart: React.FC<{ data: MonthlyTrendPoint[] }> = ({ data 
 export const CollectionDonutCard: React.FC<{
   totalInvoiced: number;
   totalCollected: number;
-  overdue: number;
   collectionRate: number;
-}> = ({ totalInvoiced, totalCollected, overdue, collectionRate }) => {
-  const radius = 52;
+}> = ({ totalInvoiced, totalCollected, collectionRate }) => {
+  const radius = 70;
   const circ = 2 * Math.PI * radius;
   const pct = Math.max(0, Math.min(100, collectionRate));
-  const dashOffset = circ * (1 - pct / 100);
-  const openNotOverdue = Math.max(0, totalInvoiced - totalCollected - overdue);
+  const stillToCollect = Math.max(0, totalInvoiced - totalCollected);
+  const [active, setActive] = useState<number | null>(null);
+
+  const sum = totalCollected + stillToCollect;
+  const collectedLen = sum > 0 ? (totalCollected / sum) * circ : 0;
+  const segments = [
+    { label: 'Collected', amount: totalCollected, color: '#16a34a', len: collectedLen, offset: 0 },
+    { label: 'Still to collect', amount: stillToCollect, color: '#f59e0b', len: sum > 0 ? circ - collectedLen : 0, offset: collectedLen },
+  ];
+  const shown = active === null ? null : segments[active];
 
   return (
     <div
@@ -239,57 +244,38 @@ export const CollectionDonutCard: React.FC<{
     >
       <div style={{ marginBottom: '12px' }}>
         <div style={{ fontWeight: 600, fontSize: '15px' }}>Collection Rate</div>
-        <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)' }}>Total collected vs. total invoiced</div>
+        <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)' }}>Total collected vs. total billed</div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '20px', flexWrap: 'wrap' }}>
-        <div style={{ position: 'relative', width: 128, height: 128, flexShrink: 0 }}>
-          <svg width="128" height="128" viewBox="0 0 128 128">
-            <circle cx="64" cy="64" r={radius} fill="none" stroke="#e2e8f0" strokeWidth="14" />
-            <circle
-              cx="64"
-              cy="64"
-              r={radius}
-              fill="none"
-              stroke="#16a34a"
-              strokeWidth="14"
-              strokeDasharray={circ}
-              strokeDashoffset={dashOffset}
-              strokeLinecap="round"
-              transform="rotate(-90 64 64)"
-            />
+      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ position: 'relative', width: 176, height: 176 }}>
+          <svg width="176" height="176" viewBox="0 0 176 176">
+            <circle cx="88" cy="88" r={radius} fill="none" stroke="#e2e8f0" strokeWidth="20" />
+            {segments.map((seg, i) => seg.len > 0 && (
+              <circle
+                key={seg.label}
+                cx="88"
+                cy="88"
+                r={radius}
+                fill="none"
+                stroke={seg.color}
+                strokeWidth={active === i ? 26 : 20}
+                strokeDasharray={`${seg.len} ${circ}`}
+                strokeDashoffset={-seg.offset}
+                transform="rotate(-90 88 88)"
+                tabIndex={0}
+                aria-label={`${seg.label}: ${fmtMoney(seg.amount)}`}
+                style={{ cursor: 'pointer', outline: 'none', transition: 'stroke-width 0.15s' }}
+                onMouseEnter={() => setActive(i)}
+                onMouseLeave={() => setActive(null)}
+                onFocus={() => setActive(i)}
+                onBlur={() => setActive(null)}
+              />
+            ))}
           </svg>
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <div style={{ fontSize: '22px', fontWeight: 700, color: 'var(--erp-text-main)' }}>{pct}%</div>
-            <div style={{ fontSize: '11px', color: 'var(--erp-text-muted)' }}>collected</div>
-          </div>
-        </div>
-
-        <div style={{ flex: 1, minWidth: '140px', display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '13px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-            <span style={{ color: 'var(--erp-text-muted)' }}>Collected</span>
-            <span style={{ fontWeight: 600, color: '#16a34a' }}>{fmtMoney(totalCollected)}</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-            <span style={{ color: 'var(--erp-text-muted)' }}>Upcoming due</span>
-            <span style={{ fontWeight: 500 }}>{fmtMoney(openNotOverdue)}</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-            <span style={{ color: 'var(--erp-text-muted)' }}>Overdue</span>
-            <span style={{ fontWeight: 600, color: overdue > 0 ? '#dc2626' : 'var(--erp-text-main)' }}>{fmtMoney(overdue)}</span>
-          </div>
-          <div style={{ borderTop: '1px solid var(--erp-border)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-            <span style={{ color: 'var(--erp-text-muted)' }}>Total invoiced</span>
-            <span style={{ fontWeight: 600 }}>{fmtMoney(totalInvoiced)}</span>
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+            <div style={{ fontSize: shown ? '18px' : '24px', color: 'var(--erp-text-main)' }}>{shown ? fmtMoney(shown.amount) : `${pct}%`}</div>
+            <div style={{ fontSize: '12px', color: shown ? shown.color : 'var(--erp-text-muted)' }}>{shown ? shown.label : 'collected'}</div>
           </div>
         </div>
       </div>
@@ -325,9 +311,9 @@ export const CategoryRevenueCard: React.FC<{ items: CategoryRevenueItem[] }> = (
           {items.map((item, idx) => (
             <div key={item.category}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '4px' }}>
-                <span style={{ fontWeight: 500 }}>{item.category}</span>
+                <span>{item.category}</span>
                 <span>
-                  <b>{fmtMoney(item.amount)}</b>{' '}
+                  <span>{fmtMoney(item.amount)}</span>{' '}
                   <span style={{ color: 'var(--erp-text-muted)', fontSize: '12px' }}>({item.pct}%)</span>
                 </span>
               </div>
@@ -381,12 +367,10 @@ export const TopCustomersCard: React.FC<{ customers: TopCustomerItem[] }> = ({ c
             <div key={c.id}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px', marginBottom: '4px', gap: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-                  <PaymentRatingBadge rating={c.rating} />
                   <Link
                     to={`/customers/${c.id}`}
                     style={{
                       color: 'var(--erp-text-main)',
-                      fontWeight: 500,
                       textDecoration: 'none',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
@@ -396,7 +380,7 @@ export const TopCustomersCard: React.FC<{ customers: TopCustomerItem[] }> = ({ c
                     {c.name}
                   </Link>
                 </div>
-                <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{fmtMoney(c.total_sales)}</span>
+                <span style={{ whiteSpace: 'nowrap' }}>{fmtMoney(c.total_sales)}</span>
               </div>
               <div style={{ height: '6px', borderRadius: '6px', backgroundColor: '#eef2f7', overflow: 'hidden' }}>
                 <div

@@ -470,10 +470,16 @@ export const generateQuotationExportBody = (
           `
               : ''
           }
+          ${
+            quote.tax_percent > 0
+              ? `
           <tr>
             <td colspan="2" style="padding: 7px 8px; text-align: right; color: #64748b; border-bottom: 1px solid #e2e8f0;">Tax (${quote.tax_percent}%):</td>
             <td style="padding: 7px 8px; text-align: right; color: #0f172a; font-weight: 600; border-bottom: 1px solid #e2e8f0;">$${((quote.subtotal - (quote.discount_amount || 0)) * ((quote.tax_percent || 0) / 100)).toFixed(2)}</td>
           </tr>
+          `
+              : ''
+          }
           <tr>
             <td colspan="2" style="padding: 10px 8px; text-align: right; font-weight: 700; color: #0f172a; font-size: 13px; border-bottom: 2px solid #0f172a;">Grand Total:</td>
             <td style="padding: 10px 8px; text-align: right; font-weight: 700; color: #0f172a; font-size: 14px; border-bottom: 2px solid #0f172a;">$${Number(quote.total_amount || 0).toLocaleString()}</td>

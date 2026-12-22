@@ -1,34 +1,25 @@
+import { useErrorToast } from '../../../lib/notify';
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Plus, Search, RotateCcw } from 'lucide-react';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
-import { PaymentRatingBadge } from '../../components/PaymentRatingBadge';
+import { useColumnFilters } from '../../components/ColumnFilters';
 import { fmtMoney } from '../../../models/salesPhase1';
 import type { SalesCustomer } from '../../../models/salesPhase1';
-import type { PaymentTerm } from '../../../models/types';
 
 import { AppSelect } from '@/components/ui/app-select';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { ContactFormDialog } from '../../components/ContactFormDialog';
 import { FormDialog, FormField } from '../../components/FormDialog';
 export const Phase1CustomersView: React.FC = () => {
   const { users, currentUser, role, can } = useAuth();
   const navigate = useNavigate();
 
   const [customers, setCustomers] = useState<SalesCustomer[]>([]);
-  const [terms, setTerms] = useState<PaymentTerm[]>([]);
   const [search, setSearch] = useState('');
-  const [ratingFilter, setRatingFilter] = useState('');
-  const [customerFilter, setCustomerFilter] = useState('');
-  const [phoneFilter, setPhoneFilter] = useState('');
-  const [salespersonFilter, setSalespersonFilter] = useState('');
-  const [typeFilter, setTypeFilter] = useState('');
-  const [sourceFilter, setSourceFilter] = useState('');
-  const [salesAmtFilter, setSalesAmtFilter] = useState('');
-  const [outstandingFilter, setOutstandingFilter] = useState('');
-  const [overdueFilter, setOverdueFilter] = useState('');
   const [loading, setLoading] = useState(true);
 
   // Modal state
@@ -42,11 +33,13 @@ export const Phase1CustomersView: React.FC = () => {
     lead_source: 'Facebook',
     address: '',
     province: 'Phnom Penh',
-    default_payment_term_id: '' as string | number,
     credit_limit: 0,
     salesperson: '',
+    contact_position: '',
+    contacts: [] as Array<{ name: string; position: string; phone: string; email: string }>,
   });
   const [formError, setFormError] = useState<string | null>(null);
+  useErrorToast(formError, setFormError);
   const [saving, setSaving] = useState(false);
   const [dupFound, setDupFound] = useState(false);
 
@@ -55,12 +48,7 @@ export const Phase1CustomersView: React.FC = () => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [cList, tList] = await Promise.all([
-        api.get<SalesCustomer[]>('/sales-customers/'),
-        api.get<PaymentTerm[]>('/settings/payment-terms'),
-      ]);
-      setCustomers(cList);
-      setTerms(tList);
+      setCustomers(await api.get<SalesCustomer[]>('/sales-customers/'));
     } finally {
       setLoading(false);
     }
@@ -70,8 +58,9 @@ export const Phase1CustomersView: React.FC = () => {
     load();
   }, [load, currentUser?.username]);
 
+  const [contactAt, setContactAt] = useState<number | null>(null); // extra contact open in the small popup
+
   const openNew = () => {
-    const defTerm = terms.find(t => t.is_default) || terms[0];
     setForm({
       name: '',
       company: '',
@@ -81,9 +70,10 @@ export const Phase1CustomersView: React.FC = () => {
       lead_source: 'Facebook',
       address: '',
       province: 'Phnom Penh',
-      default_payment_term_id: defTerm ? defTerm.id : '',
       credit_limit: 0,
       salesperson: role === 'Sales' ? currentUser?.username || '' : salesUsers[0]?.username || '',
+      contact_position: '',
+      contacts: [],
     });
     setFormError(null);
     setModalOpen(true);
@@ -91,8 +81,8 @@ export const Phase1CustomersView: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent, allowDup = false) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.phone.trim()) {
-      setFormError('Contact name and phone are required.');
+    if (!form.company.trim() || !form.name.trim() || !form.phone.trim()) {
+      setFormError('Company, contact person and phone are required.');
       return;
     }
     setSaving(true);
@@ -101,7 +91,7 @@ export const Phase1CustomersView: React.FC = () => {
     try {
       await api.post(`/sales-customers/${allowDup ? '?allow_duplicate=true' : ''}`, {
         ...form,
-        default_payment_term_id: form.default_payment_term_id ? Number(form.default_payment_term_id) : null,
+        contacts: form.contacts.filter(c => c.name.trim() || c.phone.trim() || c.email.trim()),
         credit_limit: Math.max(0, Number(form.credit_limit) || 0),
       });
       setModalOpen(false);
@@ -121,63 +111,25 @@ export const Phase1CustomersView: React.FC = () => {
     }
   };
 
-  const hasFilters = Boolean(
-    search ||
-      ratingFilter ||
-      customerFilter ||
-      phoneFilter ||
-      salespersonFilter ||
-      typeFilter ||
-      sourceFilter ||
-      salesAmtFilter ||
-      outstandingFilter ||
-      overdueFilter
-  );
-
-  const clearFilters = () => {
-    setSearch('');
-    setRatingFilter('');
-    setCustomerFilter('');
-    setPhoneFilter('');
-    setSalespersonFilter('');
-    setTypeFilter('');
-    setSourceFilter('');
-    setSalesAmtFilter('');
-    setOutstandingFilter('');
-    setOverdueFilter('');
-  };
-
-  const filtered = customers.filter(c => {
-    if (ratingFilter && c.stats.rating !== ratingFilter) return false;
-    if (customerFilter.trim()) {
-      const q = customerFilter.trim().toLowerCase();
-      if (!`${c.name} ${c.company || ''}`.toLowerCase().includes(q)) return false;
-    }
-    if (phoneFilter.trim()) {
-      if (!(c.phone || '').toLowerCase().includes(phoneFilter.trim().toLowerCase())) return false;
-    }
-    if (salespersonFilter && c.salesperson !== salespersonFilter) return false;
-    if (typeFilter && (c.customer_type || 'Retail') !== typeFilter) return false;
-    if (sourceFilter && (c.lead_source || '') !== sourceFilter) return false;
-    if (salesAmtFilter === 'has' && !(c.stats.total_sales > 0)) return false;
-    if (salesAmtFilter === 'zero' && c.stats.total_sales > 0) return false;
-    if (outstandingFilter === 'has' && !(c.stats.outstanding > 0)) return false;
-    if (outstandingFilter === 'zero' && c.stats.outstanding > 0) return false;
-    if (overdueFilter === 'has' && !(c.stats.overdue > 0)) return false;
-    if (overdueFilter === 'zero' && c.stats.overdue > 0) return false;
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      const hay = `${c.name} ${c.company || ''} ${c.phone || ''} ${c.province || ''} ${c.salesperson || ''}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
+  const searched = customers.filter(c => {
+    const q = search.trim().toLowerCase();
+    return !q || `${c.contacts.map(x => `${x.name} ${x.phone || ''}`).join(' ')} ${c.name} ${c.company || ''} ${c.phone || ''} ${c.province || ''} ${c.salesperson || ''}`.toLowerCase().includes(q);
   });
 
-  const colInputStyle: React.CSSProperties = {
-    height: '32px',
-    fontSize: '12px',
-    padding: '4px 8px',
-    width: '100%',
+  const table = useColumnFilters(searched, {
+    customer: { label: 'Company', value: c => c.company || c.name },
+    phone: { label: 'Phone', value: c => c.phone || '–' },
+    salesperson: { label: 'Salesperson', value: c => c.salesperson || '–' },
+    type: { label: 'Type', value: c => c.customer_type || 'Retail' },
+    source: { label: 'Source', value: c => c.lead_source || '–' },
+    total: { label: 'Total sales', value: c => fmtMoney(c.stats.total_sales), sort: c => c.stats.total_sales, align: 'right' },
+    outstanding: { label: 'Still to collect', value: c => fmtMoney(c.stats.outstanding), sort: c => c.stats.outstanding, align: 'right' },
+  });
+  const { rows } = table;
+  const hasFilters = Boolean(search) || table.active;
+  const clearFilters = () => {
+    setSearch('');
+    table.clear();
   };
 
   return (
@@ -197,7 +149,7 @@ export const Phase1CustomersView: React.FC = () => {
               />
             </div>
             <span style={{ fontSize: '12.5px', color: 'var(--erp-text-muted)' }}>
-              {filtered.length} of {customers.length} customers
+              {rows.length} of {customers.length} customers
             </span>
             {hasFilters && (
               <button type="button" className="erp-btn" style={{ padding: '6px 10px', fontSize: '12px' }} onClick={clearFilters}>
@@ -215,126 +167,29 @@ export const Phase1CustomersView: React.FC = () => {
         <div style={{ overflowX: 'auto' }}>
           <table className="erp-table">
             <thead>
-              <tr>
-                <th>Rating</th>
-                <th>Customer</th>
-                <th>Phone</th>
-                <th>Salesperson</th>
-                <th>Type</th>
-                <th>Source</th>
-                <th style={{ textAlign: 'right' }}>Total sales</th>
-                <th style={{ textAlign: 'right' }}>Outstanding</th>
-                <th style={{ textAlign: 'right' }}>Overdue</th>
-              </tr>
-              <tr style={{ backgroundColor: '#f8fafc' }}>
-                <th style={{ padding: '6px 8px', minWidth: '88px' }}>
-                  <AppSelect className="erp-input" style={colInputStyle} value={ratingFilter} onChange={e => setRatingFilter(e.target.value)}>
-                    <option value="">All</option>
-                    {['A', 'B', 'C', 'D', 'New'].map(r => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </AppSelect>
-                </th>
-                <th style={{ padding: '6px 8px', minWidth: '170px' }}>
-                  <Input
-                    className="erp-input"
-                    style={colInputStyle}
-                    placeholder="Filter name"
-                    value={customerFilter}
-                    onChange={e => setCustomerFilter(e.target.value)}
-                  />
-                </th>
-                <th style={{ padding: '6px 8px', minWidth: '125px' }}>
-                  <Input
-                    className="erp-input"
-                    style={colInputStyle}
-                    placeholder="Filter phone"
-                    value={phoneFilter}
-                    onChange={e => setPhoneFilter(e.target.value)}
-                  />
-                </th>
-                <th style={{ padding: '6px 8px', minWidth: '140px' }}>
-                  {role !== 'Sales' ? (
-                    <AppSelect className="erp-input" style={colInputStyle} value={salespersonFilter} onChange={e => setSalespersonFilter(e.target.value)}>
-                      <option value="">All</option>
-                      {salesUsers.map(u => (
-                        <option key={u.username} value={u.username}>
-                          {u.full_name}
-                        </option>
-                      ))}
-                    </AppSelect>
-                  ) : (
-                    <span style={{ fontSize: '12px', color: 'var(--erp-text-muted)', fontWeight: 400 }}>My accounts</span>
-                  )}
-                </th>
-                <th style={{ padding: '6px 8px', minWidth: '115px' }}>
-                  <AppSelect className="erp-input" style={colInputStyle} value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
-                    <option value="">All</option>
-                    <option value="Retail">Retail</option>
-                    <option value="Business">Business</option>
-                    <option value="Contractor">Contractor</option>
-                  </AppSelect>
-                </th>
-                <th style={{ padding: '6px 8px', minWidth: '115px' }}>
-                  <AppSelect className="erp-input" style={colInputStyle} value={sourceFilter} onChange={e => setSourceFilter(e.target.value)}>
-                    <option value="">All</option>
-                    <option value="Facebook">Facebook</option>
-                    <option value="Telegram">Telegram</option>
-                    <option value="Walk-in">Walk-in</option>
-                    <option value="Referral">Referral</option>
-                    <option value="Sales visit">Sales visit</option>
-                    <option value="TikTok">TikTok</option>
-                  </AppSelect>
-                </th>
-                <th style={{ padding: '6px 8px', minWidth: '115px' }}>
-                  <AppSelect className="erp-input" style={colInputStyle} value={salesAmtFilter} onChange={e => setSalesAmtFilter(e.target.value)}>
-                    <option value="">All</option>
-                    <option value="has">&gt; $0</option>
-                    <option value="zero">$0</option>
-                  </AppSelect>
-                </th>
-                <th style={{ padding: '6px 8px', minWidth: '115px' }}>
-                  <AppSelect className="erp-input" style={colInputStyle} value={outstandingFilter} onChange={e => setOutstandingFilter(e.target.value)}>
-                    <option value="">All</option>
-                    <option value="has">Unpaid</option>
-                    <option value="zero">Cleared</option>
-                  </AppSelect>
-                </th>
-                <th style={{ padding: '6px 8px', minWidth: '115px' }}>
-                  <AppSelect className="erp-input" style={colInputStyle} value={overdueFilter} onChange={e => setOverdueFilter(e.target.value)}>
-                    <option value="">All</option>
-                    <option value="has">Overdue</option>
-                    <option value="zero">None</option>
-                  </AppSelect>
-                </th>
-              </tr>
+              <tr>{['customer', 'phone', 'salesperson', 'type', 'source', 'total', 'outstanding'].map(table.header)}</tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={9} style={{ textAlign: 'center', padding: '28px', color: 'var(--erp-text-muted)' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '28px', color: 'var(--erp-text-muted)' }}>
                     Loading customers...
                   </td>
                 </tr>
-              ) : filtered.length === 0 ? (
+              ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} style={{ textAlign: 'center', padding: '28px', color: 'var(--erp-text-muted)' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '28px', color: 'var(--erp-text-muted)' }}>
                     No customers found
                   </td>
                 </tr>
               ) : (
-                filtered.map(c => (
+                rows.map(c => (
                   <tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => navigate({ to: `/customers/${c.id}` })}>
                     <td>
-                      <PaymentRatingBadge rating={c.stats.rating} />
-                    </td>
-                    <td>
-                      <div style={{ fontWeight: 700 }}>{c.name}</div>
-                      {c.company && c.company !== c.name && (
-                        <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)' }}>{c.company}</div>
-                      )}
+                      <div style={{ fontWeight: 700 }}>{c.company || c.name}</div>
+                      <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)' }}>
+                        {c.contacts.length} contact{c.contacts.length === 1 ? '' : 's'}
+                      </div>
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>{c.phone || '–'}</td>
                     <td style={{ fontWeight: 600 }}>{c.salesperson || '–'}</td>
@@ -342,9 +197,6 @@ export const Phase1CustomersView: React.FC = () => {
                     <td>{c.lead_source || '–'}</td>
                     <td style={{ textAlign: 'right' }}>{fmtMoney(c.stats.total_sales)}</td>
                     <td style={{ textAlign: 'right' }}>{fmtMoney(c.stats.outstanding)}</td>
-                    <td style={{ textAlign: 'right', color: c.stats.overdue > 0 ? '#dc2626' : undefined, fontWeight: c.stats.overdue > 0 ? 700 : 400 }}>
-                      {fmtMoney(c.stats.overdue)}
-                    </td>
                   </tr>
                 ))
               )}
@@ -359,7 +211,6 @@ export const Phase1CustomersView: React.FC = () => {
         onSubmit={handleSave}
         submitText="Save Customer"
         saving={saving}
-        error={formError}
         extraActions={
           dupFound && (
             <Button type="button" variant="secondary" disabled={saving} onClick={e => handleSave(e as unknown as React.FormEvent, true)}>
@@ -368,17 +219,41 @@ export const Phase1CustomersView: React.FC = () => {
           )
         }
       >
-        <FormField label="Contact name" required>
-          <Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
+        <FormField label="Company" required>
+          <Input value={form.company} placeholder="Enter company name" onChange={e => setForm({ ...form, company: e.target.value })} required />
         </FormField>
-        <FormField label="Company (optional)">
-          <Input value={form.company} onChange={e => setForm({ ...form, company: e.target.value })} />
+        <FormField label="Contact person" required>
+          <Input value={form.name} placeholder="Enter contact person's name" onChange={e => setForm({ ...form, name: e.target.value })} required />
         </FormField>
         <FormField label="Phone" required>
-          <Input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} required />
+          <Input value={form.phone} placeholder="Enter phone number" onChange={e => setForm({ ...form, phone: e.target.value })} required />
         </FormField>
         <FormField label="Email">
-          <Input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
+          <Input type="email" value={form.email} placeholder="Enter email address" onChange={e => setForm({ ...form, email: e.target.value })} />
+        </FormField>
+        <FormField label="Position">
+          <Input value={form.contact_position} placeholder="Enter position" onChange={e => setForm({ ...form, contact_position: e.target.value })} />
+        </FormField>
+        <FormField
+          label="More contacts"
+          full
+          action={
+            <Button type="button" variant="secondary" size="sm" onClick={() => setContactAt(form.contacts.length)}>
+              Add contact
+            </Button>
+          }
+        >
+          {form.contacts.map((c, i) => (
+            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', padding: '8px 10px', border: '1px solid var(--erp-border)', borderRadius: '10px', fontSize: '13px' }}>
+              <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+                <span>{c.name}</span>{[c.position, c.phone, c.email].filter(Boolean).map(t => ` · ${t}`).join('')}
+              </span>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setContactAt(i)}>Edit</Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setForm({ ...form, contacts: form.contacts.filter((_, j) => j !== i) })}>
+                Remove
+              </Button>
+            </div>
+          ))}
         </FormField>
         <FormField label="Type">
           <AppSelect value={form.customer_type} onChange={e => setForm({ ...form, customer_type: e.target.value })}>
@@ -398,16 +273,27 @@ export const Phase1CustomersView: React.FC = () => {
           </AppSelect>
         </FormField>
         <FormField label="Address" full>
-          <Textarea value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} />
+          <Textarea value={form.address} placeholder="Enter company address" onChange={e => setForm({ ...form, address: e.target.value })} />
         </FormField>
         <FormField label="Salesperson">
-          <AppSelect value={form.salesperson} onChange={e => setForm({ ...form, salesperson: e.target.value })}>
+          <AppSelect value={form.salesperson} placeholder="Select salesperson" onChange={e => setForm({ ...form, salesperson: e.target.value })}>
             {salesUsers.map(u => (
               <option key={u.username} value={u.username}>{u.full_name}</option>
             ))}
           </AppSelect>
         </FormField>
       </FormDialog>
+      {modalOpen && contactAt !== null && (
+        <ContactFormDialog
+          contact={form.contacts[contactAt]}
+          onClose={() => setContactAt(null)}
+          onSaved={({ name, position, phone, email }) => setForm(f => {
+            const contacts = [...f.contacts];
+            contacts[contactAt] = { name, position: position || '', phone: phone || '', email: email || '' };
+            return { ...f, contacts };
+          })}
+        />
+      )}
     </div>
   );
 };

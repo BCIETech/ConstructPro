@@ -5,10 +5,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models.entities import AppUser, CatalogItem, Invoice, PaymentTerm, SalesOrder, SalesOrderLine
+from app.models.entities import AppUser, CatalogItem, PaymentTerm, SalesOrder, SalesOrderLine
 from app.schemas.sales_phase1 import (
     DocumentLineOut,
     MilestoneScheduleItem,
+    OrderCostIn,
     ReasonIn,
     SalesOrderAmendIn,
     SalesOrderOut,
@@ -16,10 +17,9 @@ from app.schemas.sales_phase1 import (
 from app.services.sales_workflow_service import (
     add_days_ymd,
     can_access_salesperson,
-    compute_customer_stats,
-    add_days_ymd,
     compute_doc_totals,
-    generate_doc_number,
+    doc_contacts,
+    ensure_due_records,
     get_current_user,
     invoice_balance,
     invoice_paid_amount,
@@ -34,8 +34,6 @@ from app.services.sales_workflow_service import (
     parse_term_milestones,
     payment_gate,
     so_milestones,
-    STAGE_ORDER,
-    TRIGGER_CHECKPOINT,
     r2,
     require_permission,
     so_billed_amount,
@@ -48,33 +46,33 @@ from app.services.sales_workflow_service import (
 router = APIRouter()
 
 
+def document_line_out(l: SalesOrderLine, hide_prices: bool = False) -> DocumentLineOut:
+    return DocumentLineOut(
+        id=l.id,
+        catalog_item_code=l.catalog_item_code,
+        item_name_kh=l.item_name_kh,
+        item_name_en=l.item_name_en,
+        uom=l.uom,
+        width_mm=float(l.width_mm or 0.0),
+        height_mm=float(l.height_mm or 0.0),
+        size_text=line_size_text(l.uom, l.width_mm, l.height_mm),
+        quantity=int(l.quantity or 1),
+        delivered_qty=int(l.delivered_qty or 0),
+        billable_qty=line_billable_qty(l.uom, l.width_mm, l.height_mm, l.quantity),
+        unit_price=None if hide_prices else float(l.unit_price or 0.0),
+        line_amount=None if hide_prices else line_amount(l.uom, l.width_mm, l.height_mm, l.quantity, l.unit_price),
+        note=l.note or "",
+    )
+
+
 def serialize_sales_order(db: Session, so: SalesOrder, hide_prices: bool = False, viewer_role: str = "") -> SalesOrderOut:
     c = so.customer
-    c_stats = compute_customer_stats(c) if c else {"rating": "New"}
     term = db.query(PaymentTerm).filter(PaymentTerm.id == so.payment_term_id).first() if so.payment_term_id else None
     tots = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled, so.vat_percent)
     billed = so_billed_amount(so)
     paid = so_paid_amount(so)
 
-    lines_out = [
-        DocumentLineOut(
-            id=l.id,
-            catalog_item_code=l.catalog_item_code,
-            item_name_kh=l.item_name_kh,
-            item_name_en=l.item_name_en,
-            uom=l.uom,
-            width_mm=float(l.width_mm or 0.0),
-            height_mm=float(l.height_mm or 0.0),
-            size_text=line_size_text(l.uom, l.width_mm, l.height_mm),
-            quantity=int(l.quantity or 1),
-            delivered_qty=int(l.delivered_qty or 0),
-            billable_qty=line_billable_qty(l.uom, l.width_mm, l.height_mm, l.quantity),
-            unit_price=None if hide_prices else float(l.unit_price or 0.0),
-            line_amount=None if hide_prices else line_amount(l.uom, l.width_mm, l.height_mm, l.quantity, l.unit_price),
-            note=l.note or "",
-        )
-        for l in so.lines
-    ]
+    lines_out = [document_line_out(l, hide_prices) for l in so.lines]
 
     schedule: List[MilestoneScheduleItem] = []
     if not hide_prices:
@@ -85,11 +83,9 @@ def serialize_sales_order(db: Session, so: SalesOrder, hide_prices: bool = False
             inv_sum = r2(sum(float(i.amount or 0.0) for i in mi))
             all_paid = len(mi) > 0 and all(invoice_status(i) == "Paid" for i in mi) and inv_sum >= plan - 0.05
             if not mi:
-                st_str = "Not yet due"
+                st_str = "Upcoming"
             elif all_paid:
                 st_str = "Paid"
-            elif any(invoice_status(i) == "Overdue" for i in mi):
-                st_str = "Overdue"
             else:
                 st_str = "Unpaid"
             schedule.append(
@@ -99,15 +95,13 @@ def serialize_sales_order(db: Session, so: SalesOrder, hide_prices: bool = False
                     trigger=m["trigger"],
                     trigger_label=m["trigger_label"],
                     percent=m["percent"],
-                    days=m["days"],
-                    due=m["due"],
                     planned_amount=plan,
                     invoiced_amount=inv_sum,
                     invoices=[
                         {
                             "id": i.id, "invoice_number": i.invoice_number, "status": invoice_status(i),
                             "amount": r2(float(i.amount or 0.0)), "paid": r2(invoice_paid_amount(i)),
-                            "balance": r2(invoice_balance(i)), "due_date": i.due_date,
+                            "balance": r2(invoice_balance(i)),
                         }
                         for i in mi
                     ],
@@ -142,7 +136,6 @@ def serialize_sales_order(db: Session, so: SalesOrder, hide_prices: bool = False
                 "invoice_number": i.invoice_number,
                 "milestone_label": i.milestone_label,
                 "milestone_trigger": i.milestone_trigger,
-                "due_date": i.due_date,
                 "amount": i.amount,
                 "balance": invoice_balance(i),
                 "status": invoice_status(i),
@@ -150,13 +143,12 @@ def serialize_sales_order(db: Session, so: SalesOrder, hide_prices: bool = False
             for i in so.invoices
         ]
     else:
-        # Production role only sees deposit due date (no amounts)
+        # Production role only sees deposit status (no amounts)
         invs_out = [
             {
                 "id": i.id,
                 "invoice_number": i.invoice_number,
                 "milestone_trigger": i.milestone_trigger,
-                "due_date": i.due_date,
                 "status": invoice_status(i),
             }
             for i in live_invoices(so.invoices)
@@ -169,11 +161,11 @@ def serialize_sales_order(db: Session, so: SalesOrder, hide_prices: bool = False
         quotation_id=so.quotation_id,
         quotation_number=so.quotation.quotation_number if so.quotation else None,
         customer_id=so.customer_id,
+        contacts=doc_contacts(so),
         customer_name=c.name if c else "–",
         customer_company=c.company if c else None,
         customer_phone=c.phone if c else None,
         customer_address=c.address if c else None,
-        customer_rating=c_stats["rating"],
         order_date=so.order_date,
         requested_delivery_date=so.requested_delivery_date,
         salesperson=so.salesperson,
@@ -202,6 +194,7 @@ def serialize_sales_order(db: Session, so: SalesOrder, hide_prices: bool = False
         billed_amount=None if hide_prices else billed,
         paid_amount=None if hide_prices else paid,
         balance_amount=None if hide_prices else r2(max(0.0, tots["grand_total"] - paid)),
+        total_cost=so.total_cost if viewer_role == "Owner" else None,
         lines=lines_out,
         schedule=schedule,
         delivery_notes=dns_out,
@@ -259,7 +252,7 @@ def advance_production_stage(
 ):
     """
     Production stage transition:
-    - Confirmed -> In Production (requires every milestone due so far invoiced and paid)
+    - Confirmed -> In Production (requires every milestone due so far paid)
     - In Production -> Ready for Delivery
     """
     require_permission(current_user, "manage_production")
@@ -284,6 +277,7 @@ def advance_production_stage(
     else:
         raise HTTPException(status_code=400, detail=f"Cannot advance stage from {so.stage}")
 
+    ensure_due_records(db, so)
     db.commit()
     db.refresh(so)
     return {
@@ -298,6 +292,23 @@ def _load_order(db: Session, order_id: int, user: AppUser) -> SalesOrder:
     if not can_access_salesperson(user, so.salesperson):
         raise HTTPException(status_code=403, detail="You can only change your own sales orders")
     return so
+
+
+@router.put("/{order_id}/cost", response_model=SalesOrderOut)
+def set_order_cost(
+    order_id: int,
+    payload: OrderCostIn,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    """Owner-only. Deliberately not logged: activity entries are visible to other roles."""
+    if current_user.role != "Owner":
+        raise HTTPException(status_code=403, detail="Only the Owner can set the order cost")
+    so = _load_order(db, order_id, current_user)
+    so.total_cost = None if payload.total_cost is None else r2(payload.total_cost)
+    db.commit()
+    db.refresh(so)
+    return serialize_sales_order(db, so, viewer_role=current_user.role)
 
 
 @router.post("/{order_id}/cancel")
@@ -326,7 +337,7 @@ def cancel_order(
             voided += 1
     so.stage = "Cancelled"
     so.cancel_reason = reason
-    log_activity(db, today_str(), f"{so.order_number} cancelled ({reason}); {voided} unpaid invoice(s) voided", f"/orders/{so.id}")
+    log_activity(db, today_str(), f"{so.order_number} cancelled ({reason}); {voided} unpaid amount(s) cancelled", f"/orders/{so.id}")
     db.commit()
     db.refresh(so)
     return {"order": serialize_sales_order(db, so, viewer_role=current_user.role), "voided_invoices": voided, "refund_due": paid}
@@ -339,7 +350,7 @@ def amend_order(
     db: Session = Depends(get_db),
     current_user: AppUser = Depends(get_current_user),
 ):
-    """Change an order after confirmation. Keeps history (revision + activity log) and re-scales unpaid invoices."""
+    """Change an order after confirmation. Keeps history (revision + activity log) and re-scales unpaid amounts due."""
     require_permission(current_user, "amend_order")
     so = _load_order(db, order_id, current_user)
     if so.stage not in ("Confirmed", "In Production"):
@@ -386,10 +397,6 @@ def amend_order(
 
     if payload.discount_percent is not None:
         so.discount_percent = payload.discount_percent
-    if payload.vat_enabled is not None:
-        so.vat_enabled = payload.vat_enabled
-    if payload.vat_percent is not None:
-        so.vat_percent = payload.vat_percent
     if payload.requested_delivery_date is not None:
         so.requested_delivery_date = payload.requested_delivery_date or None
     if payload.customer_po_number is not None:
@@ -403,7 +410,7 @@ def amend_order(
     if new_total <= 0:
         raise HTTPException(status_code=400, detail="Order total must be greater than 0")
 
-    # shortcut: only invoices with no payment are re-scaled; paid ones stay and the gap is reported.
+    # shortcut: only amounts with no payment are re-scaled; paid ones stay and the gap is reported.
     warnings: List[str] = []
     if old_total > 0 and abs(new_total - old_total) > 0.005:
         ratio = new_total / old_total
@@ -411,13 +418,14 @@ def amend_order(
             if invoice_paid_amount(inv) <= 0:
                 inv.amount = r2(float(inv.amount or 0.0) * ratio)
         diff = r2(new_total - so_billed_amount(so))
-        paid_invs = [i.invoice_number for i in live_invoices(so.invoices) if invoice_paid_amount(i) > 0]
+        paid_invs = [i.milestone_label for i in live_invoices(so.invoices) if invoice_paid_amount(i) > 0]
         if paid_invs:
             warnings.append(
                 f"{', '.join(paid_invs)} already have payments and were not changed. "
-                f"Order total moved ${old_total:,.2f} → ${new_total:,.2f}; billed amount differs from the order total by ${diff:,.2f}."
+                f"Order total moved ${old_total:,.2f} → ${new_total:,.2f}; amounts due differ from the order total by ${diff:,.2f}."
             )
 
+    ensure_due_records(db, so)
     so.revision = int(so.revision or 0) + 1
     note = f"{so.order_number} amended (rev {so.revision}): {payload.reason.strip()} – total ${old_total:,.2f} → ${new_total:,.2f}"
     if so.stage == "In Production":
@@ -427,52 +435,3 @@ def amend_order(
     db.commit()
     db.refresh(so)
     return {"order": serialize_sales_order(db, so, viewer_role=current_user.role), "warnings": warnings}
-
-
-@router.post("/{order_id}/milestones/{milestone_index}/invoice")
-def create_milestone_invoice(
-    order_id: int,
-    milestone_index: int,
-    db: Session = Depends(get_db),
-    current_user: AppUser = Depends(get_current_user),
-):
-    """Sales issues the invoice for a payment-term milestone once the order has reached its checkpoint."""
-    require_permission(current_user, "manage_invoices")
-    so = _load_order(db, order_id, current_user)
-    if so.stage == "Cancelled":
-        raise HTTPException(status_code=400, detail="This order is cancelled")
-    term = db.query(PaymentTerm).filter(PaymentTerm.id == so.payment_term_id).first() if so.payment_term_id else None
-    milestones = parse_term_milestones(term)
-    if not 0 <= milestone_index < len(milestones):
-        raise HTTPException(status_code=404, detail="Milestone not found")
-    if any(i.milestone_index == milestone_index for i in live_invoices(so.invoices)):
-        raise HTTPException(status_code=400, detail="This milestone already has an invoice – revise it instead")
-    ms = milestones[milestone_index]
-    cp = TRIGGER_CHECKPOINT.get(ms["trigger"])
-    if cp is not None:
-        reached = STAGE_ORDER.get(so.stage, -1) >= cp
-    else:
-        reached = any((l.delivered_qty or 0) > 0 for l in so.lines)
-    if not reached:
-        raise HTTPException(status_code=400, detail=f"Not due yet – the order has not reached \"{ms['trigger_label']}\"")
-    total = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled, so.vat_percent)["grand_total"]
-    amount = r2(total * ms["percent"] / 100.0)
-    if amount <= 0:
-        raise HTTPException(status_code=400, detail="Nothing to invoice for this milestone")
-    today = today_str()
-    inv = Invoice(
-        invoice_number=generate_doc_number(db, "INV", Invoice, "invoice_number", today),
-        sales_order_id=so.id,
-        customer_id=so.customer_id,
-        milestone_index=milestone_index,
-        milestone_label=ms["label"],
-        milestone_trigger=ms["trigger"],
-        issue_date=today,
-        due_date=add_days_ymd(today, ms["days"]),
-        amount=amount,
-    )
-    db.add(inv)
-    db.flush()
-    log_activity(db, today, f"Invoice {inv.invoice_number} ({ms['label']}) created manually – ${amount:,.2f}", f"/invoices/{inv.id}")
-    db.commit()
-    return {"id": inv.id, "invoice_number": inv.invoice_number}

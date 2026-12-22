@@ -1,5 +1,6 @@
+import { useErrorToast } from '../../../lib/notify';
 import React, { useEffect, useState, useCallback } from 'react';
-import { Link, useNavigate, useParams } from '@tanstack/react-router';
+import { useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Printer, Check, Truck } from 'lucide-react';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
@@ -12,11 +13,12 @@ import { Input } from '@/components/ui/input';
 export const DeliveryNoteDetailView: React.FC = () => {
   const { dnId } = useParams({ strict: false }) as { dnId: string };
   const navigate = useNavigate();
-  const { role, can, refreshNavCounts } = useAuth();
+  const { can, refreshNavCounts } = useAuth();
 
   const [dn, setDn] = useState<DeliveryNote | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useErrorToast(dn ? error : null, setError);
   const [printOpen, setPrintOpen] = useState(false);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -115,7 +117,6 @@ export const DeliveryNoteDetailView: React.FC = () => {
         </div>
       </div>
 
-      {error && <div style={{ marginBottom: '12px', color: 'var(--erp-text-error)', fontWeight: 400 }}>{error}</div>}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1fr)', gap: '16px' }}>
         <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden' }}>
@@ -165,20 +166,6 @@ export const DeliveryNoteDetailView: React.FC = () => {
             <span style={{ color: 'var(--erp-text-muted)' }}>Received by</span>
             <span>{dn.received_by || '–'}</span>
           </div>
-
-          {dn.generated_invoices.length > 0 && role !== 'Project Manager' && (
-            <div style={{ marginTop: '14px', padding: '10px 12px', borderRadius: '8px', backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', color: '#166534', fontSize: '13px' }}>
-              Invoice generated:{' '}
-              {dn.generated_invoices.map((i, idx) => (
-                <React.Fragment key={i.id}>
-                  {idx > 0 && ', '}
-                  <Link to={`/invoices/${i.id}`} style={{ color: '#166534', fontWeight: 500 }}>
-                    {i.invoice_number}
-                  </Link>
-                </React.Fragment>
-              ))}
-            </div>
-          )}
         </div>
       </div>
 

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { toast } from 'sonner';
 
 const MAX = 3;
@@ -15,3 +16,10 @@ export const notify = {
   error: (m: string) => show('error', m),
   info: (m: string) => show('info', m),
 };
+
+/** Shows a form or page error as a toast, then clears it so the same message can show again. */
+export function useErrorToast(error: string | null | undefined, clear: (v: null) => void) {
+  useEffect(() => {
+    if (error) { show('error', error); clear(null); }
+  }, [error, clear]);
+}

@@ -1,15 +1,17 @@
 """Seed ~15-30 realistic rows into every sales-workflow table (users, terms, catalog, customers,
 quotations, orders, delivery notes, invoices, payments, activity, follow-ups, quotas, targets).
 
-    cd backend && python scripts/seed_sample_data.py
+    cd backend && python scripts/seed_sample_data.py            # seed once
+    cd backend && python scripts/seed_sample_data.py --reset    # DELETE all sales data, then seed again
 
-Runs once: rows are tagged "[SEED-SAMPLE]" and the script stops if it finds them (drop/clear the DB to re-run).
+--reset removes every customer, contact, quotation, order, delivery note, payment, follow-up, activity and target,
+including ones typed by hand. Users, catalog, company profile, payment policy and projects stay.
+Without --reset the script stops if it finds rows tagged "[SEED-SAMPLE]".
 It tops up existing tables (users, terms, catalog) instead of duplicating them, and builds orders/invoices
 through the same service helpers the API uses, so the payment gate and statuses are consistent.
 Projects, materials, suppliers and purchasing data come from seed.py / seed_purchasing.py.
 """
 
-import json
 import os
 import random
 import sys
@@ -21,12 +23,18 @@ from sqlalchemy import func, inspect
 from app.core.database import Base, SessionLocal, engine
 from app.models.entities import (
     ActivityLog, AppUser, CatalogItem, Customer, CustomerActivity, DeliveryNote, DeliveryNoteLine, Invoice,
-    MonthlyQuota, MonthlyTeamTarget, Payment, PaymentTerm, Quotation, QuotationLine, SalesOrder, SalesOrderLine,
+    MonthlyQuota, MonthlyTeamTarget, Payment, Quotation, QuotationLine, SalesOrder, SalesOrderLine,
 )
 from app.services.sales_workflow_service import (
-    DEFAULT_QUOTE_NOTES, add_days_ymd, bill_for_trigger, compute_doc_totals, generate_doc_number, invoice_balance,
-    log_activity, r2, today_str,
+    DEFAULT_QUOTE_NOTES, add_days_ymd, backfill_contacts, compute_doc_totals, ensure_due_records, generate_doc_number, invoice_balance,
+    log_activity, r2, standard_term, today_str,
 )
+from app.api.v1.sales_quotations import _contact_snapshot
+from app.models.entities import CustomerContact, Project
+
+# Deleted by --reset
+SALES_TABLES = {"customers", "customer_contacts", "customer_activities", "quotations", "quotation_lines", "sales_orders", "sales_order_lines",
+                "delivery_notes", "delivery_note_lines", "invoices", "payments", "activity_logs", "monthly_quotas", "monthly_team_targets"}
 
 TAG = "[SEED-SAMPLE]"
 rnd = random.Random(2026)
@@ -67,22 +75,8 @@ DRIVERS = [("Sothea", "Isuzu 2T 2A-1234"), ("Chamroeun", "Hino 3T 2B-5521"), ("R
 
 
 def _terms(db):
-    """Top up to 15 payment terms (deposit / production / final split variants)."""
-    from app.api.v1.settings import get_payment_terms
-    get_payment_terms(db)  # seeds the built-in defaults when the table is empty
-    have = db.query(PaymentTerm).count()
-    for dep, prod, fin, due in [(40, 40, 20, 7), (50, 30, 20, 7), (30, 40, 30, 15), (20, 50, 30, 15), (50, 0, 50, 7), (60, 20, 20, 3),
-                                (30, 30, 40, 30), (70, 0, 30, 7), (25, 50, 25, 15), (40, 30, 30, 30), (35, 35, 30, 7), (45, 35, 20, 15)]:
-        if have >= 15:
-            break
-        ms = [{"milestone": f"Deposit {dep}% – order confirmed", "trigger": "Order confirmed", "percent": float(dep), "due": "+3 days"}]
-        if prod:
-            ms.append({"milestone": f"{prod}% – production started", "trigger": "Production started", "percent": float(prod), "due": "+7 days"})
-        ms.append({"milestone": f"Final {fin}% – on delivery", "trigger": "Delivery", "percent": float(fin), "due": f"+{due} days"})
-        db.add(PaymentTerm(name_en=f"{dep}/{prod}/{fin} (final +{due}d)", name_kh=f"កក់ {dep}% / {prod}% / {fin}%", milestones=json.dumps(ms)))
-        have += 1
-    db.flush()
-    return db.query(PaymentTerm).order_by(PaymentTerm.id).all()
+    """Only the standard payment term exists for new documents."""
+    return [standard_term(db)]
 
 
 def _users_and_catalog(db):
@@ -103,11 +97,10 @@ def _users_and_catalog(db):
 
 def _customers(db, terms, salespeople):
     out = []
-    for i in range(30):
-        company = COMPANIES[i % len(COMPANIES)] if i % 3 else ""
-        ctype = "Contractor" if "Construction" in company or "Build" in company else ("Business" if company else "Retail")
+    for i, company in enumerate(COMPANIES):  # one record per company
+        ctype = "Contractor" if "Construction" in company or "Build" in company else "Business"
         c = Customer(
-            name=f"{rnd.choice(LAST)} {rnd.choice(FIRST)}", company=company or None, phone=f"0{rnd.choice([12, 15, 17, 85, 96, 98])} {rnd.randint(100, 999)} {rnd.randint(100, 999)}",
+            name=f"{rnd.choice(LAST)} {rnd.choice(FIRST)}", company=company, phone=f"0{rnd.choice([12, 15, 17, 85, 96, 98])} {rnd.randint(100, 999)} {rnd.randint(100, 999)}",
             email=f"customer{i + 1}@example.com" if i % 2 == 0 else None, address=f"#{rnd.randint(1, 250)}, Street {rnd.randint(1, 600)}, Phnom Penh",
             province=rnd.choice(PROVINCES), customer_type=ctype, lead_source=rnd.choice(SOURCES),
             default_payment_term_id=rnd.choice(terms).id, credit_limit=float(rnd.choice([0, 0, 5000, 20000, 50000])),
@@ -115,6 +108,11 @@ def _customers(db, terms, salespeople):
         )
         db.add(c)
         out.append(c)
+    db.flush()
+    backfill_contacts(db)  # main contact per company
+    for c in out[::2]:  # every second company has a second person
+        c.contacts.append(CustomerContact(name=f"{rnd.choice(LAST)} {rnd.choice(FIRST)}", position=rnd.choice(["Site manager", "Purchasing", "Architect"]),
+                                          phone=f"092 {rnd.randint(100, 999)} {rnd.randint(100, 999)}"))
     db.flush()
     return out
 
@@ -133,12 +131,12 @@ def _lines(catalog, n):
 def _quotation(db, catalog, customer, term_id, q_date, status, order=None):
     spec = _lines(catalog, rnd.randint(2, 3))
     disc = rnd.choice([0.0, 0.0, 5.0, 10.0])
-    vat = rnd.random() < 0.4
+    vat = False  # no VAT on new documents
     lines = [QuotationLine(**s) for s in spec]
     tots = compute_doc_totals(lines, disc, vat)
     q = Quotation(
         quotation_number=generate_doc_number(db, "QT", Quotation, "quotation_number", q_date), version=1, customer_id=customer.id,
-        salesperson=customer.salesperson, payment_term_id=term_id, quote_date=q_date, valid_until_date=add_days_ymd(q_date, 15),
+        salesperson=customer.salesperson, contact_persons=_contact_snapshot(customer, [x.id for x in customer.contacts]), payment_term_id=term_id, quote_date=q_date, valid_until_date=add_days_ymd(q_date, 15),
         site_address=customer.address, status=status, discount_percent=disc, discount_amount=tots["discount_amount"], vat_enabled=vat,
         tax_percent=10.0 if vat else 0.0, subtotal=tots["subtotal"], total_amount=tots["grand_total"], notes=f"{DEFAULT_QUOTE_NOTES}\n{TAG}",
         rejection_reason="Price too high" if status == "Rejected" else None, lines=lines,
@@ -153,6 +151,7 @@ def _order(db, q, spec, disc, vat, order_date, stage):
     so = SalesOrder(
         order_number=generate_doc_number(db, "SO", SalesOrder, "order_number", order_date), quotation_id=q.id, customer_id=q.customer_id,
         order_date=order_date, requested_delivery_date=add_days_ymd(order_date, rnd.randint(14, 30)), salesperson=q.salesperson,
+        contact_persons=q.contact_persons,
         payment_term_id=q.payment_term_id, site_address=q.site_address, discount_percent=disc, vat_enabled=vat, vat_percent=10.0, stage=stage,
         notes=TAG, lines=[SalesOrderLine(**s) for s in spec],
     )
@@ -196,6 +195,13 @@ def _delivery(db, so, lines, planned, status, ratio):
     return dn
 
 
+def _due(db, so):
+    """Create any "amount due" records the order has reached and return the unpaid ones."""
+    ensure_due_records(db, so)
+    db.refresh(so)
+    return [i for i in so.invoices if not i.voided and invoice_balance(i) > 0]
+
+
 def _orders_pipeline(db, catalog, customers, terms):
     """30 quotations -> 22 orders spread over every stage, with invoices, payments and delivery notes."""
     today = today_str()
@@ -208,7 +214,10 @@ def _orders_pipeline(db, catalog, customers, terms):
         stage = {"waiting": "Confirmed", "ready": "Confirmed", "prod": "In Production", "rfd": "Ready for Delivery", "ofd": "Ready for Delivery",
                  "delivered": "Ready for Delivery", "cancelled": "Cancelled"}[kind]
         so = _order(db, q, spec, disc, vat, odate, stage)
-        dep = bill_for_trigger(db, so, "order", odate)
+        if i % 6 != 5:  # a few orders stay without a cost; one in seven loses money
+            net = compute_doc_totals(so.lines, disc, vat)["net_total"]
+            so.total_cost = r2(net * (1.12 if i % 7 == 3 else rnd.uniform(0.62, 0.85)))
+        dep = _due(db, so)
         pay_date = add_days_ymd(odate, 2)
         if kind == "cancelled":
             so.cancel_reason = "Customer changed plan"
@@ -220,7 +229,7 @@ def _orders_pipeline(db, catalog, customers, terms):
         _pay_all(db, dep, pay_date)
         if kind == "ready":
             continue
-        prod = bill_for_trigger(db, so, "production", add_days_ymd(odate, 5))
+        prod = _due(db, so)
         so.prod_start_date = add_days_ymd(odate, 5)
         if kind == "prod" and i % 4 == 3:
             continue  # last in-production order still owes its production invoice (payment gate blocks it)
@@ -240,7 +249,7 @@ def _orders_pipeline(db, catalog, customers, terms):
                     continue
                 dn = _delivery(db, so, chunk, planned, "Delivered", 1.0)
                 db.refresh(so)
-                inv = bill_for_trigger(db, so, "delivery", planned, ratio=len(chunk) / len(lines), dn=dn)
+                inv = _due(db, so)
                 _pay_all(db, inv, add_days_ymd(planned, 3)) if i % 2 == 0 else [_pay(db, x, add_days_ymd(planned, 3), 0.5) for x in inv]
     # open quotations that never became orders
     for status, n in (("Draft", 2), ("Sent", 4), ("Rejected", 1), ("Expired", 1)):
@@ -253,7 +262,7 @@ def _orders_pipeline(db, catalog, customers, terms):
 def _activity_quotas(db, customers, salespeople):
     today = today_str()
     for i in range(30):
-        c = customers[i]
+        c = customers[i % len(customers)]
         fu = add_days_ymd(today, rnd.randint(-5, 14)) if i % 2 == 0 else None
         db.add(CustomerActivity(customer_id=c.id, kind=rnd.choice(["Call", "Visit", "Telegram", "Note"]), note=rnd.choice(CALL_NOTES),
                                 follow_up_date=fu, done=bool(fu and fu < today and rnd.random() < 0.6), created_by=c.salesperson))
@@ -273,10 +282,20 @@ def _activity_quotas(db, customers, salespeople):
             db.add(MonthlyQuota(username=u.username, month=ym, quota=float(u.monthly_quota or 0) * rnd.choice([0.9, 1.0, 1.1])))
 
 
+def reset(db):
+    """Delete all sales data (seeded or typed), children first. Committed together with the re-seed."""
+    db.query(Project).update({Project.customer_id: None})  # projects stay, only their customer link goes
+    for table in reversed(Base.metadata.sorted_tables):
+        if table.name in SALES_TABLES:
+            db.execute(table.delete())
+
+
 def main():
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
+        if "--reset" in sys.argv:
+            reset(db)
         if db.query(Customer).filter(Customer.notes == TAG).count():
             print("Sample data already seeded (rows tagged %s). Clear the database to re-seed." % TAG)
             return

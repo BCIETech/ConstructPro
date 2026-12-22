@@ -1,5 +1,6 @@
 """Phase 1 Quotations API: line-item pricing, versioning, approval, rejection, conversion to SO."""
 
+import json
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -28,9 +29,10 @@ from app.services.sales_workflow_service import (
     DEFAULT_QUOTE_NOTES,
     add_days_ymd,
     can_access_salesperson,
-    compute_customer_stats,
     compute_doc_totals,
+    ensure_due_records,
     diff_days,
+    doc_contacts,
     generate_doc_number,
     get_current_user,
     is_sales_role,
@@ -39,6 +41,7 @@ from app.services.sales_workflow_service import (
     line_size_text,
     log_activity,
     parse_term_milestones,
+    standard_term,
     quotation_effective_status,
     r2,
     require_permission,
@@ -52,10 +55,23 @@ def _is_active_sales(db, username):
     return bool(username) and db.query(AppUser).filter(AppUser.username == username, AppUser.role == "Sales", AppUser.is_active == True).first() is not None
 
 
+def _contact_snapshot(customer: Customer, ids: List[int], saved: List[dict] = []) -> Optional[str]:
+    """Copy of the chosen persons, so later contact edits/removals don't change the document.
+
+    A person already on the document but since removed from the customer is kept as saved.
+    """
+    current = {x.id: {"id": x.id, "name": x.name, "position": x.position, "phone": x.phone} for x in customer.contacts}
+    known = {**{p["id"]: p for p in saved}, **current}
+    ids = list(dict.fromkeys(ids))
+    if any(i not in known for i in ids):
+        raise HTTPException(status_code=400, detail="Contact does not belong to this customer")
+    return json.dumps([known[i] for i in ids], ensure_ascii=False) if ids else None
+
+
 def serialize_quotation(db: Session, q: Quotation) -> QuotationPhase1Out:
     c = q.customer
-    c_stats = compute_customer_stats(c) if c else {"rating": "New", "overdue": 0.0}
-    term = db.query(PaymentTerm).filter(PaymentTerm.id == q.payment_term_id).first() if q.payment_term_id else None
+    # an order always gets the standard term, so only a converted quotation shows what it was saved with
+    term = db.get(PaymentTerm, q.payment_term_id) if q.status == "Converted" and q.payment_term_id else standard_term(db)
     tots = compute_doc_totals(q.lines, q.discount_percent, q.vat_enabled, q.vat_percent)
 
     lines_out = [
@@ -85,8 +101,6 @@ def serialize_quotation(db: Session, q: Quotation) -> QuotationPhase1Out:
             trigger=m["trigger"],
             trigger_label=m["trigger_label"],
             percent=m["percent"],
-            days=m["days"],
-            due=m["due"],
             planned_amount=r2(tots["grand_total"] * (m["percent"] / 100.0)),
         )
         for idx, m in enumerate(milestones)
@@ -102,14 +116,13 @@ def serialize_quotation(db: Session, q: Quotation) -> QuotationPhase1Out:
         quotation_number=q.quotation_number,
         version=q.version or 1,
         customer_id=q.customer_id,
+        contacts=doc_contacts(q),
         customer_name=c.name if c else "–",
         customer_company=c.company if c else None,
         customer_phone=c.phone if c else None,
         customer_address=c.address if c else None,
-        customer_rating=c_stats["rating"],
-        customer_overdue=c_stats["overdue"],
         salesperson=q.salesperson,
-        payment_term_id=q.payment_term_id,
+        payment_term_id=term.id if term else None,
         payment_term_name=term.name_en if term else None,
         payment_term_kh=term.name_kh if term else None,
         quote_date=q.quote_date or q.created_at.date().isoformat(),
@@ -145,7 +158,13 @@ def _build_quote_lines(db: Session, line_inputs) -> List[QuotationLine]:
     catalog_map = {ci.code: ci for ci in db.query(CatalogItem).all()}
     lines: List[QuotationLine] = []
     for idx, li in enumerate(line_inputs):
-        ci = catalog_map.get(li.catalog_item_code)
+        if li.catalog_item_code == "CUSTOM":
+            name = (li.item_name or "").strip()
+            if not name:
+                raise HTTPException(status_code=400, detail="Enter a name for each item typed by hand")
+            ci = CatalogItem(code="CUSTOM", name_kh=name, name_en=name, uom=li.uom or "set")  # not saved
+        else:
+            ci = catalog_map.get(li.catalog_item_code)
         if not ci:
             raise HTTPException(status_code=400, detail=f"Catalog item {li.catalog_item_code} not found")
         lines.append(
@@ -209,32 +228,27 @@ def create_quotation(
         raise HTTPException(status_code=400, detail="Valid-until date must be on or after quotation date")
 
     lines = _build_quote_lines(db, payload.lines)
-    tots = compute_doc_totals(lines, payload.discount_percent, payload.vat_enabled, payload.vat_percent)
+    tots = compute_doc_totals(lines, payload.discount_percent, False)
     if tots["grand_total"] <= 0:
         raise HTTPException(status_code=400, detail="Add at least one line item with a price")
 
     sp = payload.salesperson if _is_active_sales(db, payload.salesperson) else (current_user.username if is_sales_role(current_user) else (customer.salesperson or current_user.username))
-    term_id = payload.payment_term_id or customer.default_payment_term_id
-    if not term_id:
-        default_term = db.query(PaymentTerm).filter(PaymentTerm.is_default == True).first() or db.query(PaymentTerm).first()
-        term_id = default_term.id if default_term else None
-
     q_num = generate_doc_number(db, "QT", Quotation, "quotation_number", q_date)
     q = Quotation(
         quotation_number=q_num,
         version=1,
         customer_id=customer.id,
+        contact_persons=_contact_snapshot(customer, payload.contact_ids),
         salesperson=sp,
-        payment_term_id=term_id,
+        payment_term_id=standard_term(db).id,
         quote_date=q_date,
         valid_until_date=v_date,
         site_address=payload.site_address or customer.address or "",
         status="Sent" if payload.status == "Sent" and current_user.role == "Owner" else "Draft",
         discount_percent=payload.discount_percent,
         discount_amount=tots["discount_amount"],
-        vat_enabled=payload.vat_enabled,
-        vat_percent=payload.vat_percent,
-        tax_percent=payload.vat_percent if payload.vat_enabled else 0.0,
+        vat_enabled=False,  # no VAT on new documents; old ones keep theirs
+        tax_percent=0.0,
         subtotal=tots["subtotal"],
         total_amount=tots["grand_total"],
         notes=payload.notes if payload.notes is not None else DEFAULT_QUOTE_NOTES,
@@ -283,6 +297,19 @@ def update_quotation(
     new_lines_in = data.pop("lines", None)
     if current_user.role != "Owner":
         data.pop("status", None)  # Sales move a quotation through the approval endpoints only
+    contact_ids = data.pop("contact_ids", None)
+    customer_id = data.get("customer_id") or q.customer_id
+    data.pop("customer_id", None)
+    saved = doc_contacts(q)
+    if customer_id != q.customer_id:
+        customer = db.query(Customer).filter(Customer.id == customer_id).first()
+        if not customer:
+            raise HTTPException(status_code=404, detail="Customer not found")
+        q.customer, q.contact_persons, saved = customer, None, []
+    if contact_ids is not None:
+        q.contact_persons = _contact_snapshot(q.customer, contact_ids, saved)
+
+    q.payment_term_id = standard_term(db).id
     for k, v in data.items():
         if k == "salesperson" and not _is_active_sales(db, v):
             continue
@@ -473,26 +500,28 @@ def convert_quotation_to_so(
         raise HTTPException(status_code=400, detail="Quotation is already converted to a Sales Order")
     if q.status != "Approved":
         raise HTTPException(status_code=400, detail="Only approved quotations can be converted")
+    if payload.total_cost is not None and current_user.role != "Owner":
+        raise HTTPException(status_code=403, detail="Only the Owner can set the order cost")
 
     today = today_str()
-    term_id = payload.override_payment_term_id or q.payment_term_id
-    if payload.override_payment_term_id:
-        q.payment_term_id = payload.override_payment_term_id
+    q.payment_term_id = standard_term(db).id
 
     so_num = generate_doc_number(db, "SO", SalesOrder, "order_number", today)
     so = SalesOrder(
         order_number=so_num,
         quotation_id=q.id,
         customer_id=q.customer_id,
+        contact_persons=q.contact_persons,
         order_date=today,
         requested_delivery_date=payload.requested_delivery_date or add_days_ymd(today, 14),
         salesperson=q.salesperson,
-        payment_term_id=term_id,
+        payment_term_id=q.payment_term_id,
         site_address=q.site_address,
         discount_percent=q.discount_percent,
         vat_enabled=q.vat_enabled,
         vat_percent=q.vat_percent,
         stage="Confirmed",
+        total_cost=None if payload.total_cost is None else r2(payload.total_cost),
         customer_po_number=(payload.customer_po_number or "").strip() or None,
         notes=q.notes,
         lines=[
@@ -517,6 +546,7 @@ def convert_quotation_to_so(
 
     q.status = "Converted"
     q.sales_order_id = so.id
+    ensure_due_records(db, so)
     log_activity(db, today, f"{q.quotation_number} converted to Sales Order {so.order_number}", f"/orders/{so.id}")
 
     db.commit()

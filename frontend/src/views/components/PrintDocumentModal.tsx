@@ -3,20 +3,110 @@ import React, { useEffect, useState } from 'react';
 import { Printer, X } from 'lucide-react';
 import { api } from '../../controllers/apiClient';
 import type { CompanyProfile } from '../../models/types';
-import { fmtDate, fmtMoney } from '../../models/salesPhase1';
-import type { DeliveryNote, SalesInvoice, SalesOrder, SalesPayment, SalesQuotation } from '../../models/salesPhase1';
+import { contactText, fmtDate, fmtMoney } from '../../models/salesPhase1';
+import type { DeliveryNote, OrderItems, SalesOrder, SalesPayment, SalesQuotation } from '../../models/salesPhase1';
 
 export type PrintDocPayload =
   | { kind: 'quote'; data: SalesQuotation }
   | { kind: 'order'; data: SalesOrder }
   | { kind: 'dn'; data: DeliveryNote }
-  | { kind: 'invoice'; data: SalesInvoice }
   | { kind: 'receipt'; data: SalesPayment };
 
 interface PrintDocumentModalProps {
   doc: PrintDocPayload | null;
   onClose: () => void;
 }
+
+type ItemsTableProps = Pick<
+  SalesOrder,
+  'lines' | 'subtotal' | 'discount_percent' | 'discount_amount' | 'vat_enabled' | 'vat_percent' | 'vat_amount' | 'grand_total'
+> & { totalLabel: string };
+
+const ItemsTable: React.FC<ItemsTableProps> = ({
+  lines, subtotal, discount_percent, discount_amount, vat_enabled, vat_percent, vat_amount, grand_total, totalLabel,
+}) => (
+  <>
+    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <thead>
+        <tr style={{ backgroundColor: 'var(--erp-primary)', color: '#ffffff' }}>
+          <th style={{ padding: '7px 6px', textAlign: 'left' }}>#</th>
+          <th style={{ padding: '7px 6px', textAlign: 'left' }}>Description / បរិយាយ</th>
+          <th style={{ padding: '7px 6px', textAlign: 'left' }}>Size</th>
+          <th style={{ padding: '7px 6px', textAlign: 'right' }}>Qty</th>
+          <th style={{ padding: '7px 6px', textAlign: 'right' }}>Billable</th>
+          <th style={{ padding: '7px 6px', textAlign: 'right' }}>Unit price</th>
+          <th style={{ padding: '7px 6px', textAlign: 'right' }}>Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        {lines.map((l, idx) => (
+          <tr key={idx} style={{ borderBottom: '1px solid #e2e8f0' }}>
+            <td style={{ padding: '6px' }}>{idx + 1}</td>
+            <td style={{ padding: '6px' }}>
+              <span>{l.item_name_kh}</span>
+              <div style={{ color: '#475569', fontSize: '11.5px' }}>
+                {l.item_name_en !== l.item_name_kh && l.item_name_en}
+                {l.note ? ` – ${l.note}` : ''}
+              </div>
+            </td>
+            <td style={{ padding: '6px' }}>{l.size_text || '–'}</td>
+            <td style={{ padding: '6px', textAlign: 'right' }}>{l.quantity}</td>
+            <td style={{ padding: '6px', textAlign: 'right' }}>
+              {l.billable_qty} {l.uom}
+            </td>
+            <td style={{ padding: '6px', textAlign: 'right' }}>{fmtMoney(l.unit_price)}</td>
+            <td style={{ padding: '6px', textAlign: 'right' }}>{fmtMoney(l.line_amount)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+    <div style={{ marginLeft: 'auto', width: '280px', marginTop: '10px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px' }}>
+        <span>Subtotal</span>
+        <span>{fmtMoney(subtotal)}</span>
+      </div>
+      {Number(discount_amount) > 0 && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px' }}>
+          <span>Discount {discount_percent}%</span>
+          <span>−{fmtMoney(discount_amount)}</span>
+        </div>
+      )}
+      {vat_enabled && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px' }}>
+          <span>VAT {vat_percent ?? 10}%</span>
+          <span>{fmtMoney(vat_amount)}</span>
+        </div>
+      )}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          padding: '6px 8px',
+          backgroundColor: 'var(--erp-primary)',
+          color: '#ffffff',
+          fontWeight: 700,
+          borderRadius: '4px',
+          marginTop: '4px',
+        }}
+      >
+        <span>{totalLabel}</span>
+        <span style={{ fontWeight: 400 }}>{fmtMoney(grand_total)}</span>
+      </div>
+    </div>
+  </>
+);
+
+const orderItemsProps = (d: OrderItems) => ({
+  lines: d.order_lines,
+  subtotal: d.order_subtotal,
+  discount_percent: d.order_discount_percent,
+  discount_amount: d.order_discount_amount,
+  vat_enabled: d.order_vat_enabled,
+  vat_percent: d.order_vat_percent,
+  vat_amount: d.order_vat_amount,
+  grand_total: d.order_total,
+  totalLabel: 'Order total / សរុបការបញ្ជាទិញ',
+});
 
 export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onClose }) => {
   const [company, setCompany] = useState<CompanyProfile>({
@@ -57,8 +147,6 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
 
   if (!doc) return null;
 
-  const bankLine = `${company.bank_name} – ${company.account_name} – ${company.account_number}`;
-
   let titleEn = '';
   let titleKh = '';
   let docNo = '';
@@ -67,6 +155,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
   let customerCompany = '';
   let customerAddress = '';
   let customerPhone = '';
+  const persons = doc.data.contacts || [];
   let sigLeft = 'Prepared by / អ្នករៀបចំ';
   let sigRight = 'Customer / អតិថិជន';
 
@@ -103,17 +192,6 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
     customerPhone = d.customer_phone || '';
     sigLeft = 'Delivered by / អ្នកដឹកជញ្ជូន';
     sigRight = 'Received by / អ្នកទទួល' + (d.received_by ? `: ${d.received_by}` : '');
-  } else if (doc.kind === 'invoice') {
-    const i = doc.data;
-    titleEn = 'INVOICE';
-    titleKh = 'វិក្កយបត្រ';
-    docNo = i.invoice_number;
-    docDate = i.issue_date;
-    customerName = i.customer_name;
-    customerCompany = i.customer_company || '';
-    customerAddress = i.customer_address || '';
-    customerPhone = i.customer_phone || '';
-    sigLeft = 'Accountant / គណនេយ្យករ';
   } else if (doc.kind === 'receipt') {
     const p = doc.data;
     titleEn = 'OFFICIAL RECEIPT';
@@ -235,14 +313,24 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
             <div style={{ fontWeight: 700 }}>
               {doc.kind === 'dn' ? 'Deliver to' : 'Bill to'} / អតិថិជន
             </div>
-            <div>{customerName}</div>
-            {customerCompany && <div>{customerCompany}</div>}
-            {customerAddress && <div>{customerAddress}</div>}
-            {customerPhone && <div>Tel: {customerPhone}</div>}
+            {persons.length > 0 ? (
+              <>
+                <div>{customerCompany || customerName}</div>
+                {customerAddress && <div>{customerAddress}</div>}
+                {persons.map(c => <div key={c.id}>Attn: {contactText(c)}</div>)}
+              </>
+            ) : (
+              <>
+                <div>{customerName}</div>
+                {customerCompany && <div>{customerCompany}</div>}
+                {customerAddress && <div>{customerAddress}</div>}
+                {customerPhone && <div>Tel: {customerPhone}</div>}
+              </>
+            )}
           </div>
           <div style={{ border: '1px solid #cbd5e1', borderRadius: '6px', padding: '8px 10px', lineHeight: 1.6 }}>
             <div>
-              No.: <b>{docNo}</b>
+              No.: <span>{docNo}</span>
             </div>
             <div>Date: {fmtDate(docDate)}</div>
             {doc.kind === 'quote' && (
@@ -265,17 +353,9 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
                 </div>
               </>
             )}
-            {doc.kind === 'invoice' && (
-              <>
-                <div>Order: {doc.data.sales_order_number}</div>
-                <div>
-                  Please pay by: <b>{fmtDate(doc.data.due_date)}</b>
-                </div>
-              </>
-            )}
             {doc.kind === 'receipt' && (
               <>
-                <div>Invoice: {doc.data.invoice_number}</div>
+                <div>Order: {doc.data.sales_order_number}</div>
                 <div>
                   Method: {doc.data.method}
                   {doc.data.reference ? ` · ${doc.data.reference}` : ''}
@@ -288,73 +368,7 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
         {/* Body Table */}
         {(doc.kind === 'quote' || doc.kind === 'order') && (
           <>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ backgroundColor: 'var(--erp-primary)', color: '#ffffff' }}>
-                  <th style={{ padding: '7px 6px', textAlign: 'left' }}>#</th>
-                  <th style={{ padding: '7px 6px', textAlign: 'left' }}>Description / បរិយាយ</th>
-                  <th style={{ padding: '7px 6px', textAlign: 'left' }}>Size</th>
-                  <th style={{ padding: '7px 6px', textAlign: 'right' }}>Qty</th>
-                  <th style={{ padding: '7px 6px', textAlign: 'right' }}>Billable</th>
-                  <th style={{ padding: '7px 6px', textAlign: 'right' }}>Unit price</th>
-                  <th style={{ padding: '7px 6px', textAlign: 'right' }}>Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {doc.data.lines.map((l, idx) => (
-                  <tr key={idx} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                    <td style={{ padding: '6px' }}>{idx + 1}</td>
-                    <td style={{ padding: '6px' }}>
-                      <b>{l.item_name_kh}</b>
-                      <div style={{ color: '#475569', fontSize: '11.5px' }}>
-                        {l.item_name_en}
-                        {l.note ? ` – ${l.note}` : ''}
-                      </div>
-                    </td>
-                    <td style={{ padding: '6px' }}>{l.size_text || '–'}</td>
-                    <td style={{ padding: '6px', textAlign: 'right' }}>{l.quantity}</td>
-                    <td style={{ padding: '6px', textAlign: 'right' }}>
-                      {l.billable_qty} {l.uom}
-                    </td>
-                    <td style={{ padding: '6px', textAlign: 'right' }}>{fmtMoney(l.unit_price)}</td>
-                    <td style={{ padding: '6px', textAlign: 'right', fontWeight: 700 }}>{fmtMoney(l.line_amount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div style={{ marginLeft: 'auto', width: '280px', marginTop: '10px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px' }}>
-                <span>Subtotal</span>
-                <b>{fmtMoney(doc.data.subtotal)}</b>
-              </div>
-              {Number(doc.data.discount_amount) > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px' }}>
-                  <span>Discount {doc.data.discount_percent}%</span>
-                  <b>−{fmtMoney(doc.data.discount_amount)}</b>
-                </div>
-              )}
-              {doc.data.vat_enabled && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px' }}>
-                  <span>VAT {doc.data.vat_percent ?? 10}%</span>
-                  <b>{fmtMoney(doc.data.vat_amount)}</b>
-                </div>
-              )}
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  padding: '6px 8px',
-                  backgroundColor: 'var(--erp-primary)',
-                  color: '#ffffff',
-                  fontWeight: 700,
-                  borderRadius: '4px',
-                  marginTop: '4px',
-                }}
-              >
-                <span>Grand Total / សរុប</span>
-                <span>{fmtMoney(doc.data.grand_total)}</span>
-              </div>
-            </div>
+            <ItemsTable {...doc.data} totalLabel="Grand Total / សរុប" />
             {doc.kind === 'quote' && (
               <div style={{ marginTop: '14px', fontSize: '11.5px', lineHeight: 1.6 }}>
                 <div>
@@ -405,14 +419,14 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
                   <tr key={l.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
                     <td style={{ padding: '6px' }}>{idx + 1}</td>
                     <td style={{ padding: '6px' }}>
-                      <b>{l.item_name_kh}</b>
+                      <span>{l.item_name_kh}</span>
                       <div style={{ color: '#475569', fontSize: '11.5px' }}>
-                        {l.item_name_en}
+                        {l.item_name_en !== l.item_name_kh && l.item_name_en}
                         {l.note ? ` – ${l.note}` : ''}
                       </div>
                     </td>
                     <td style={{ padding: '6px' }}>{l.size_text || '–'}</td>
-                    <td style={{ padding: '6px', textAlign: 'right', fontWeight: 700 }}>{l.quantity_delivered}</td>
+                    <td style={{ padding: '6px', textAlign: 'right' }}>{l.quantity_delivered}</td>
                     <td style={{ padding: '6px' }}>☐ OK</td>
                   </tr>
                 ))}
@@ -430,89 +444,12 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
           </>
         )}
 
-        {doc.kind === 'invoice' && (
-          <>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ backgroundColor: 'var(--erp-primary)', color: '#ffffff' }}>
-                  <th style={{ padding: '7px 6px', textAlign: 'left' }}>#</th>
-                  <th style={{ padding: '7px 6px', textAlign: 'left' }}>Description / បរិយាយ</th>
-                  <th style={{ padding: '7px 6px', textAlign: 'right' }}>Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
-                  <td style={{ padding: '8px 6px' }}>1</td>
-                  <td style={{ padding: '8px 6px' }}>
-                    <b>{doc.data.milestone_label}</b>
-                    <div style={{ color: '#475569', fontSize: '11.5px' }}>
-                      According to Sales Order {doc.data.sales_order_number}
-                      {doc.data.quotation_number ? ` (Quotation ${doc.data.quotation_number})` : ''}, order total{' '}
-                      {fmtMoney(doc.data.order_total)}
-                      {doc.data.order_vat_enabled ? ' incl. VAT' : ''}
-                      {doc.data.delivery_note_number ? `, delivery note ${doc.data.delivery_note_number}` : ''}
-                    </div>
-                  </td>
-                  <td style={{ padding: '8px 6px', textAlign: 'right', fontWeight: 700 }}>
-                    {fmtMoney(doc.data.amount)}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            <div style={{ marginLeft: 'auto', width: '280px', marginTop: '10px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px' }}>
-                <span>Invoice amount</span>
-                <b>{fmtMoney(doc.data.amount)}</b>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 6px' }}>
-                <span>Paid</span>
-                <b>{fmtMoney(doc.data.paid_amount)}</b>
-              </div>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  padding: '6px 8px',
-                  backgroundColor: 'var(--erp-primary)',
-                  color: '#ffffff',
-                  fontWeight: 700,
-                  borderRadius: '4px',
-                  marginTop: '4px',
-                }}
-              >
-                <span>Balance due / ត្រូវបង់</span>
-                <span>{fmtMoney(doc.data.balance)}</span>
-              </div>
-            </div>
-            <div style={{ marginTop: '14px', fontSize: '11.5px', lineHeight: 1.6 }}>
-              <div>
-                <b>Please pay to:</b> {bankLine}
-              </div>
-              <div>Payment term: {doc.data.payment_term_name || '–'}</div>
-            </div>
-          </>
-        )}
-
         {doc.kind === 'receipt' && (
           <>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ backgroundColor: 'var(--erp-primary)', color: '#ffffff' }}>
-                  <th style={{ padding: '7px 6px', textAlign: 'left' }}>Description</th>
-                  <th style={{ padding: '7px 6px', textAlign: 'right' }}>Amount received</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
-                  <td style={{ padding: '8px 6px' }}>
-                    Payment for {doc.data.invoice_number} – {doc.data.milestone_label} ({doc.data.sales_order_number})
-                  </td>
-                  <td style={{ padding: '8px 6px', textAlign: 'right', fontWeight: 700 }}>
-                    {fmtMoney(doc.data.amount)}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            <ItemsTable {...orderItemsProps(doc.data)} />
+            <div style={{ borderTop: '2px dashed #94a3b8', marginTop: '18px', paddingTop: '10px' }}>
+              Payment for order {doc.data.sales_order_number} – {doc.data.milestone_label}
+            </div>
             <div style={{ marginLeft: 'auto', width: '280px', marginTop: '10px' }}>
               <div
                 style={{
@@ -526,11 +463,11 @@ export const PrintDocumentModal: React.FC<PrintDocumentModalProps> = ({ doc, onC
                 }}
               >
                 <span>Received / បានទទួល</span>
-                <span>{fmtMoney(doc.data.amount)}</span>
+                <span style={{ fontWeight: 400 }}>{fmtMoney(doc.data.amount)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 6px' }}>
-                <span>Remaining balance on invoice</span>
-                <b>{fmtMoney(doc.data.invoice_remaining_balance)}</b>
+                <span>Remaining balance / នៅសល់</span>
+                <span>{fmtMoney(doc.data.invoice_remaining_balance)}</span>
               </div>
             </div>
           </>

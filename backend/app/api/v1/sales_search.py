@@ -1,4 +1,4 @@
-"""Global search across customers, quotations, sales orders and invoices (scoped to the user's own records for Sales)."""
+"""Global search across customers, quotations, sales orders and payment stages (scoped to the user's own records for Sales)."""
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import or_
@@ -26,12 +26,12 @@ def global_search(q: str = "", db: Session = Depends(get_db), current_user: AppU
     oq = db.query(SalesOrder).join(Customer).filter(
         or_(SalesOrder.order_number.ilike(like), SalesOrder.customer_po_number.ilike(like), Customer.name.ilike(like), Customer.company.ilike(like))
     )
-    iq = db.query(Invoice).join(Customer).filter(or_(Invoice.invoice_number.ilike(like), Customer.name.ilike(like), Customer.company.ilike(like)))
+    iq = db.query(Invoice).join(Customer).join(SalesOrder, Invoice.sales_order_id == SalesOrder.id).filter(or_(SalesOrder.order_number.ilike(like), Customer.name.ilike(like), Customer.company.ilike(like)))
     if mine:
         cq = cq.filter(Customer.salesperson == mine)
         qq = qq.filter(Quotation.salesperson == mine)
         oq = oq.filter(SalesOrder.salesperson == mine)
-        iq = iq.join(SalesOrder, Invoice.sales_order_id == SalesOrder.id).filter(SalesOrder.salesperson == mine)
+        iq = iq.filter(SalesOrder.salesperson == mine)
 
     if price_blind:
         return {
@@ -45,5 +45,5 @@ def global_search(q: str = "", db: Session = Depends(get_db), current_user: AppU
             {"id": o.id, "label": o.order_number, "sub": (f"PO {o.customer_po_number} · " if o.customer_po_number else "") + (o.customer.company or o.customer.name), "to": f"/orders/{o.id}"}
             for o in oq.limit(LIMIT)
         ],
-        "invoices": [{"id": i.id, "label": i.invoice_number, "sub": i.customer.company or i.customer.name, "to": f"/invoices/{i.id}"} for i in iq.limit(LIMIT)],
+        "invoices": [{"id": i.id, "label": f"{i.sales_order.order_number} · {i.milestone_label}", "sub": i.customer.company or i.customer.name, "to": f"/invoices/{i.id}"} for i in iq.limit(LIMIT)],
     }

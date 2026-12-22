@@ -25,7 +25,7 @@ export function DatePicker({ value, onChange, placeholder = "Pick a date", class
   const [open, setOpen] = React.useState(false)
   const selected = value ? fromYmd(value) : undefined
 
-  const nav = "flex size-8 cursor-pointer items-center justify-center rounded-[9px] border-0 bg-transparent hover:bg-accent"
+  const nav = "flex size-8 cursor-pointer items-center justify-center rounded-[9px] border border-border bg-transparent hover:bg-accent"
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger

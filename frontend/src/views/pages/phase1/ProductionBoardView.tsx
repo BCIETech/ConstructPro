@@ -1,4 +1,4 @@
-import { notify } from '../../../lib/notify';
+import { notify, useErrorToast } from '../../../lib/notify';
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowRight, Calendar, GripVertical, Truck } from 'lucide-react';
@@ -44,7 +44,7 @@ const ItemRows: React.FC<{ order: SalesOrder; max?: number; prices?: boolean }> 
           <span style={{ color: 'var(--erp-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }} title={l.item_name_en}>
             {l.item_name_en.split(' – ')[0]}
           </span>
-          <span style={{ color: 'var(--erp-text-main)', fontWeight: 500, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+          <span style={{ color: 'var(--erp-text-main)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
             {l.quantity}{l.uom && <span style={{ color: 'var(--erp-text-muted)', fontWeight: 400 }}> {l.uom}</span>}
             {prices && l.line_amount != null && <span style={{ display: 'inline-block', minWidth: '84px', textAlign: 'right' }}>{money(l.line_amount)}</span>}
           </span>
@@ -62,6 +62,7 @@ export const ProductionBoardView: React.FC = () => {
   const [orders, setOrders] = useState<SalesOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useErrorToast(error, setError);
   const [busy, setBusy] = useState(false);
 
   // Drag-and-drop state
@@ -71,9 +72,8 @@ export const ProductionBoardView: React.FC = () => {
   // Click-to-move modal state
   const [selectedOrder, setSelectedOrder] = useState<SalesOrder | null>(null);
 
-  // Plan delivery modal (optional auto-dispatch when dragged directly to Out for Delivery)
+  // Dispatch modal, for orders without a delivery note
   const [planOrder, setPlanOrder] = useState<SalesOrder | null>(null);
-  const [planAndDispatch, setPlanAndDispatch] = useState(false);
   const [dnDate, setDnDate] = useState(todayYmd());
   const [dnDriver, setDnDriver] = useState('Vannak');
   const [dnVehicle, setDnVehicle] = useState('2BA-4521');
@@ -148,18 +148,9 @@ export const ProductionBoardView: React.FC = () => {
         vehicle: dnVehicle,
         lines,
       });
-      if (planAndDispatch && created?.id) {
-        await api.post(`/delivery-notes/${created.id}/out-for-delivery`, {});
-        setPlanOrder(null);
-        setPlanAndDispatch(false);
-        setSelectedOrder(null);
-        await refreshNavCounts();
-        navigate({ to: `/deliveries/${created.id}` });
-        return;
-      }
-      notify.success('Delivery scheduled.');
+      await api.post(`/delivery-notes/${created.id}/out-for-delivery`, {});
+      notify.success('Out for delivery.');
       setPlanOrder(null);
-      setPlanAndDispatch(false);
       setSelectedOrder(null);
       await refreshNavCounts();
       await load();
@@ -232,7 +223,10 @@ export const ProductionBoardView: React.FC = () => {
       }
       const scheduledDn = order.delivery_notes.find(d => d.status === 'Scheduled');
       if (!scheduledDn) {
-        setError(`Create a delivery note for ${order.order_number} before moving it to Out for Delivery.`);
+        // No delivery note yet: ask date, driver and vehicle, then create and dispatch in one go.
+        setPlanOrder(order);
+        setDnDate(todayYmd());
+        setSelectedOrder(null);
         return;
       }
       await handleMarkOut(scheduledDn.id);
@@ -278,16 +272,15 @@ export const ProductionBoardView: React.FC = () => {
         overflow: 'hidden',
       }}
     >
-      {error && <div style={{ marginBottom: '12px', color: 'var(--erp-text-error)', fontWeight: 400, flexShrink: 0 }}>{error}</div>}
 
       {loading ? (
         <div style={{ color: 'var(--erp-text-muted)', padding: '24px' }}>Loading production board...</div>
       ) : (
         <div
-          className="[scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="pb-2"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
+            gridTemplateColumns: 'repeat(5, minmax(320px, 1fr))',
             // Root cause of the overflow: the implicit grid row was `auto`, so it grew to the tallest
             // column's content instead of the container height; a bounded row lets columns scroll.
             gridTemplateRows: 'minmax(0, 1fr)',
@@ -327,13 +320,13 @@ export const ProductionBoardView: React.FC = () => {
                   display: 'flex',
                   flexDirection: 'column',
                   overflowY: 'auto',
-                  overscrollBehavior: 'contain',
+                  overscrollBehaviorY: 'contain',
                   transition: 'background-color 0.15s ease, border-color 0.15s ease',
                 }}
               >
                 <div style={{ position: 'sticky', top: 0, zIndex: 1, backgroundColor: isOver ? '#e0f2fe' : '#eef2f7', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', flexShrink: 0 }}>
                   <StatusBadge status={col} />
-                  <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'var(--erp-text-muted)' }}>{colOrders.length}</span>
+                  <span style={{ fontSize: '12.5px', color: 'var(--erp-text-muted)' }}>{colOrders.length}</span>
                 </div>
 
                 {colOrders.length === 0 ? (
@@ -402,7 +395,7 @@ export const ProductionBoardView: React.FC = () => {
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
                           <span
                             title={gate?.message}
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', fontWeight: 500, color: 'var(--erp-text-main)', backgroundColor: '#f1f5f9', padding: '2px 8px', borderRadius: '6px', minWidth: 0 }}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', color: 'var(--erp-text-main)', backgroundColor: '#f1f5f9', padding: '2px 8px', borderRadius: '6px', minWidth: 0 }}
                           >
                             <span style={{ width: 7, height: 7, borderRadius: '50%', flexShrink: 0, backgroundColor: gate ? '#f59e0b' : 'var(--erp-primary)' }} />
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -412,13 +405,13 @@ export const ProductionBoardView: React.FC = () => {
                           {canMoveCards && !gate && <GripVertical size={13} style={{ color: 'var(--erp-text-light)', flexShrink: 0 }} />}
                         </div>
 
-                        <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--erp-text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={o.customer_company || o.customer_name}>
+                        <div style={{ fontSize: '14px', color: 'var(--erp-text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={o.customer_company || o.customer_name}>
                           {o.customer_company || o.customer_name}
                         </div>
                         <ItemRows order={o} max={4} />
 
                         {keyDate && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', fontWeight: overdue ? 600 : 400, color: overdue ? '#dc2626' : 'var(--erp-text-muted)' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', color: overdue ? '#dc2626' : 'var(--erp-text-muted)' }}>
                             <Calendar size={12} />
                             {overdue ? 'Overdue · ' : ''}{fmtDate(keyDate)}
                           </div>
@@ -496,14 +489,14 @@ export const ProductionBoardView: React.FC = () => {
                   return keyDate ? (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '13px' }}>
                       <span style={{ color: 'var(--erp-text-muted)' }}>{selectedOrder.ready_date ? 'Ready date' : 'Due date'}</span>
-                      <b style={{ color: overdue ? '#dc2626' : undefined }}>{overdue ? 'Overdue · ' : ''}{fmtDate(keyDate)}</b>
+                      <span style={{ color: overdue ? '#dc2626' : undefined }}>{overdue ? 'Overdue · ' : ''}{fmtDate(keyDate)}</span>
                     </div>
                   ) : null;
                 })()}
                 {scheduledDn && (
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '13px' }}>
                     <span style={{ color: 'var(--erp-text-muted)' }}>Planned delivery</span>
-                    <b>{fmtDate(scheduledDn.planned_date)}</b>
+                    <span>{fmtDate(scheduledDn.planned_date)}</span>
                   </div>
                 )}
 
@@ -511,36 +504,13 @@ export const ProductionBoardView: React.FC = () => {
 
                 {selectedOrder.grand_total != null && (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', borderTop: '1px dashed var(--erp-border)', paddingTop: '10px', fontSize: '12.5px' }}>
-                    <div><div style={{ color: 'var(--erp-text-muted)' }}>Order total</div><b>{money(selectedOrder.grand_total)}</b></div>
-                    <div><div style={{ color: 'var(--erp-text-muted)' }}>Paid</div><b style={{ color: '#16a34a' }}>{money(selectedOrder.paid_amount ?? 0)}</b></div>
-                    <div><div style={{ color: 'var(--erp-text-muted)' }}>Balance</div><b>{money(selectedOrder.balance_amount ?? 0)}</b></div>
+                    <div><div style={{ color: 'var(--erp-text-muted)' }}>Order total</div><span>{money(selectedOrder.grand_total)}</span></div>
+                    <div><div style={{ color: 'var(--erp-text-muted)' }}>Paid</div><span style={{ color: '#16a34a' }}>{money(selectedOrder.paid_amount ?? 0)}</span></div>
+                    <div><div style={{ color: 'var(--erp-text-muted)' }}>Balance</div><span>{money(selectedOrder.balance_amount ?? 0)}</span></div>
                   </div>
                 )}
 
                 <div style={{ borderTop: '1px solid var(--erp-border)', paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {selectedOrder.status === 'Ready for Delivery' && can('manage_deliveries') && !scheduledDn && (
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                      <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--erp-text-muted)', textTransform: 'uppercase' }}>
-                        Delivery note
-                      </div>
-                      <button
-                        type="button"
-                        className="erp-btn"
-                        style={{ padding: '6px 12px', fontSize: '13px', backgroundColor: '#eef2f7' }}
-                        disabled={busy || !!gate}
-                        onClick={() => {
-                          setPlanOrder(selectedOrder);
-                          setPlanAndDispatch(false);
-                          setDnDate(todayYmd());
-                          setSelectedOrder(null);
-                        }}
-                      >
-                        Create delivery note
-                      </button>
-                    </div>
-                  )}
-
-                  {!(selectedOrder.status === 'Ready for Delivery' && !scheduledDn) && (
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
                     <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--erp-text-muted)', textTransform: 'uppercase' }}>
                       Move stage
@@ -563,16 +533,16 @@ export const ProductionBoardView: React.FC = () => {
                     <button
                       type="button"
                       className="erp-btn erp-btn-primary"
-                      style={{ gap: '8px', padding: '6px 12px', fontSize: '13px' }}
+                      style={{ gap: '8px', padding: '6px 12px', fontSize: '13px', backgroundColor: '#16a34a', borderColor: '#16a34a', color: '#ffffff' }}
                       disabled={busy || !!gate}
                       onClick={() => moveOrderToStage(selectedOrder, 'Ready for Delivery')}
                     >
-                      <span>Move to Ready for Delivery</span>
+                      <span>Mark Ready for Delivery</span>
                       <ArrowRight size={14} />
                     </button>
                   )}
 
-                  {selectedOrder.status === 'Ready for Delivery' && can('manage_deliveries') && scheduledDn && (
+                  {selectedOrder.status === 'Ready for Delivery' && can('manage_deliveries') && (
                     <>
                       <button
                         type="button"
@@ -602,7 +572,6 @@ export const ProductionBoardView: React.FC = () => {
 
                     </div>
                   </div>
-                  )}
 
                   {gate && (
                     <div style={{ border: '1px solid var(--erp-border)', borderRadius: '10px', overflow: 'hidden' }}>
@@ -616,11 +585,11 @@ export const ProductionBoardView: React.FC = () => {
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
                             <span style={{ fontSize: '13px', color: 'var(--erp-text-main)' }}>{p.label.split(' – ')[0]}</span>
                             <span style={{ fontSize: '11.5px', color: 'var(--erp-text-muted)' }}>
-                              {p.invoiced ? 'Invoiced · awaiting payment' : 'Invoice not issued yet'}
+                              Awaiting payment
                             </span>
                           </div>
                           <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                            <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--erp-text-main)' }}>{money(p.balance ?? p.amount) || '–'}</div>
+                            <div style={{ fontSize: '13px', color: 'var(--erp-text-main)' }}>{money(p.balance ?? p.amount) || '–'}</div>
                             {p.amount != null && p.balance != null && p.balance !== p.amount && (
                               <div style={{ fontSize: '11.5px', color: 'var(--erp-text-muted)' }}>of {money(p.amount)}</div>
                             )}
@@ -666,9 +635,8 @@ export const ProductionBoardView: React.FC = () => {
         isOpen={Boolean(planOrder)}
         onClose={() => {
           setPlanOrder(null);
-          setPlanAndDispatch(false);
         }}
-        title={`${planAndDispatch ? 'Dispatch Delivery' : 'Plan Delivery'} – ${planOrder?.order_number || ''}`}
+        title={`Dispatch Delivery – ${planOrder?.order_number || ''}`}
         maxWidth="540px"
       >
         <div className="erp-modal-body">
@@ -699,13 +667,12 @@ export const ProductionBoardView: React.FC = () => {
             className="erp-btn"
             onClick={() => {
               setPlanOrder(null);
-              setPlanAndDispatch(false);
             }}
           >
             Cancel
           </button>
           <button type="button" className="erp-btn erp-btn-primary" disabled={busy} onClick={handlePlanDelivery}>
-            {busy ? 'Saving...' : planAndDispatch ? 'Create & Out for Delivery' : 'Create Delivery Note'}
+            {busy ? 'Saving...' : 'Out for Delivery'}
           </button>
         </div>
       </Modal>

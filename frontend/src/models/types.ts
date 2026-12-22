@@ -483,30 +483,6 @@ export interface ProjectDocument {
   created_at?: string;
 }
 
-export interface PaymentTermMilestone {
-  milestone: string;
-  trigger: string;
-  percent: number;
-  due: string;
-}
-
-export interface PaymentTerm {
-  id: number;
-  name_en: string;
-  name_kh?: string;
-  customer_count: number;
-  milestones: PaymentTermMilestone[];
-  is_default: boolean;
-  created_at: string;
-}
-
-export interface PaymentTermFormData {
-  name_en: string;
-  name_kh?: string;
-  customer_count?: number;
-  milestones: PaymentTermMilestone[];
-  is_default?: boolean;
-}
 
 export interface PaymentRatingRule {
   rating: string;

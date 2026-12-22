@@ -4,9 +4,9 @@ Core Phase 1 Sales-to-Cash business logic and RBAC helpers for Depo Wattana.
 Centralizes:
 - Document numbering (QT/SO/DN/INV/RC-YYMM-###)
 - Billable quantity & document totals calculation (m², m, set, lot; discount %; VAT 10%)
-- Automatic milestone invoicing on order, production, and delivery triggers
-- Payment-gate enforcement: PM cannot move on until the milestone of the current checkpoint is invoiced and paid
-- Automatic customer payment rating (A/B/C/D/New) and credit/aging stats
+- Automatic "amount due" records (table `invoices`, never shown as invoices) when a payment stage becomes payable
+- Payment-gate enforcement: PM cannot move on until the milestone of the current checkpoint is paid
+- The one standard payment term (30/50/20) and customer money stats
 - Role-based access control (Owner, Sales, Project Manager)
 """
 
@@ -22,6 +22,7 @@ from app.models.entities import (
     ActivityLog,
     AppUser,
     Customer,
+    CustomerContact,
     DeliveryNote,
     Invoice,
     Payment,
@@ -32,18 +33,10 @@ from app.models.entities import (
 
 DEFAULT_QUOTE_NOTES = (
     "• Price includes material, fabrication and delivery within 25 provinces.\n"
-    "• Payment: 30% deposit before production, 50% when production starts, 20% on delivery.\n"
+    "• Payment: 30% deposit before production, 50% before production starts, 20% on delivery.\n"
     "• Warranty: 1 year hardware & fittings; aluminium profiles 5 years against corrosion.\n"
     "• Production lead time: 7–14 working days after deposit."
 )
-
-RATING_META: Dict[str, Dict[str, str]] = {
-    "A": {"color": "#16a34a", "label": "Excellent – always pays on time"},
-    "B": {"color": "#2563eb", "label": "Good – slightly late (1–15 days)"},
-    "C": {"color": "#d97706", "label": "Watch – late 16–30 days"},
-    "D": {"color": "#dc2626", "label": "High risk – more than 30 days late"},
-    "New": {"color": "#94a3b8", "label": "New customer – no payment history yet"},
-}
 
 ROLE_PERMISSIONS: Dict[str, List[str]] = {
     "manage_quotes": ["Owner", "Sales"],
@@ -56,7 +49,7 @@ ROLE_PERMISSIONS: Dict[str, List[str]] = {
     "cancel_order": ["Owner", "Sales"],
     "amend_order": ["Owner", "Sales"],
     "manage_followups": ["Owner", "Sales"],
-    "manage_invoices": ["Owner", "Sales"],  # create / revise invoices (Sales: own customers only)
+    "manage_invoices": ["Owner", "Sales"],  # create / revise amounts due (Sales: own customers only)
     "send_reminder": ["Owner", "Sales"],
     "export_invoices": ["Owner"],
     "manage_settings": ["Owner"],
@@ -154,6 +147,47 @@ def log_activity(db: Session, act_date: str, message: str, target_route: Optiona
     queue_notification(message)
 
 
+# --- Customer Contacts ---
+
+def main_contact(c: Customer) -> Optional[CustomerContact]:
+    return next((x for x in c.contacts if x.is_main), None)
+
+
+def sync_main_contact(c: Customer, changed: Optional[Dict] = None, old_name: Optional[str] = None) -> None:
+    """Customer's own fields (lists, search, legacy screens) -> its main contact, creating it when missing."""
+    m = main_contact(c)
+    if not m:
+        c.contacts.append(CustomerContact(name=c.contact_person or c.name, phone=c.phone, email=c.email, is_main=True))
+        return
+    changed = changed or {}
+    if changed.get("contact_person"):
+        m.name = changed["contact_person"]
+    elif changed.get("name") and m.name == old_name:
+        m.name = changed["name"]
+        if c.contact_person:
+            c.contact_person = m.name
+    for k in ("phone", "email"):
+        if k in changed:
+            setattr(m, k, changed[k])
+
+
+def sync_customer_from_main(c: Customer, m: CustomerContact, previous_name: str, same_person: bool) -> None:
+    """Main contact -> the customer's legacy fields. A private buyer keeps their own name when the main switches."""
+    if c.name == previous_name and (same_person or c.company):
+        c.name = m.name
+    c.contact_person, c.phone, c.email = m.name, m.phone, m.email
+
+
+def backfill_contacts(db: Session) -> None:
+    for c in db.query(Customer).filter(~Customer.contacts.any()).all():
+        sync_main_contact(c)
+
+
+def doc_contacts(doc) -> List[Dict]:
+    """Persons in charge saved on a quotation / order (empty on old documents)."""
+    return json.loads(doc.contact_persons) if doc is not None and doc.contact_persons else []
+
+
 # --- Line & Document Calculations ---
 
 def line_billable_qty(uom: str, width_mm: float, height_mm: float, qty: int) -> float:
@@ -205,14 +239,32 @@ def _normalize_trigger(raw: str) -> str:
     return "order"
 
 
-def _parse_due_days(raw: str) -> int:
-    if isinstance(raw, (int, float)):
-        return max(0, int(raw))
-    txt = str(raw or "").strip().lower()
-    if not txt or "same" in txt:
-        return 0
-    digits = "".join(ch for ch in txt if ch.isdigit())
-    return int(digits) if digits else 0
+# The only term new documents use; the Owner can edit it (Payment Policy page). These are its first values.
+# "Order confirmed" blocks production start (30 + 50); "Delivery" never blocks.
+STANDARD_TERM_NAME = "Standard 30% / 50% / 20%"
+STANDARD_TERM_MILESTONES = [
+    {"milestone": "Deposit 30% – order created", "trigger": "Order confirmed", "percent": 30.0},
+    {"milestone": "50% – production", "trigger": "Order confirmed", "percent": 50.0},
+    {"milestone": "Final 20% – on delivery", "trigger": "Delivery", "percent": 20.0},
+]
+
+
+def standard_term(db: Session) -> PaymentTerm:
+    """Get or create the standard term; safe to call repeatedly."""
+    # terms from before the single policy carry a "due" per stage; those never count as the current one
+    term = (db.query(PaymentTerm).filter(PaymentTerm.is_default == True, ~PaymentTerm.milestones.like('%"due"%'))
+            .order_by(PaymentTerm.id.desc()).first())
+    if not term:
+        db.query(PaymentTerm).update({PaymentTerm.is_default: False})
+        term = PaymentTerm(
+            name_en=STANDARD_TERM_NAME,
+            name_kh="",
+            is_default=True,
+            milestones=json.dumps(STANDARD_TERM_MILESTONES),
+        )
+        db.add(term)
+        db.flush()
+    return term
 
 
 def parse_term_milestones(term: Optional[PaymentTerm]) -> List[Dict]:
@@ -229,8 +281,6 @@ def parse_term_milestones(term: Optional[PaymentTerm]) -> List[Dict]:
             "trigger": _normalize_trigger(m.get("trigger") or m.get("on") or "order"),
             "trigger_label": m.get("trigger") or "Order confirmed",
             "percent": float(m.get("percent") or m.get("pct") or 0.0),
-            "days": _parse_due_days(m.get("due") if "due" in m else m.get("days", 0)),
-            "due": m.get("due") or ("Same day" if _parse_due_days(m.get("days", 0)) == 0 else f"+{_parse_due_days(m.get('days', 0))} days"),
         })
     return result
 
@@ -259,24 +309,15 @@ def invoice_balance(inv: Invoice) -> float:
     return r2(max(0.0, float(inv.amount or 0.0) - invoice_paid_amount(inv)))
 
 
-def invoice_status(inv: Invoice, ref_date: Optional[str] = None) -> str:
-    ref = ref_date or today_str()
+def invoice_status(inv: Invoice) -> str:
     if getattr(inv, "voided", False):
         return "Void"
     paid = invoice_paid_amount(inv)
     if paid >= float(inv.amount or 0.0) - 0.005:
         return "Paid"
-    if diff_days(ref, inv.due_date) > 0:
-        return "Overdue"
     if paid > 0:
         return "Partially Paid"
     return "Unpaid"
-
-
-def invoice_days_overdue(inv: Invoice, ref_date: Optional[str] = None) -> int:
-    if invoice_status(inv, ref_date) in ("Paid", "Void"):
-        return 0
-    return max(0, diff_days(ref_date or today_str(), inv.due_date))
 
 
 def so_billed_amount(so: SalesOrder) -> float:
@@ -319,18 +360,16 @@ def _milestone_state(so: SalesOrder, idx: int, ms: Dict, grand_total: float) -> 
 def payment_gate(so: SalesOrder, milestones: List[Dict], hide_prices: bool = False) -> Dict:
     """Which payment-policy milestones are due at the order's current stage, and do they block the PM.
 
-    Blocked = any milestone whose checkpoint is at/before the current stage (not `delivery`) is not invoiced and paid in full.
+    Blocked = any milestone whose checkpoint is at/before the current stage (not `delivery`) is not paid in full.
     """
     stage = STAGE_ORDER.get(so.stage)
     if stage is None:
         return {"blocked": False, "checkpoint": so.stage, "message": "", "pending": []}
     grand_total = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled, so.vat_percent)["grand_total"]
-    any_delivered = any((l.delivered_qty or 0) > 0 for l in so.lines)
     pending, blocking = [], []
     for idx, ms in enumerate(milestones):
         cp = TRIGGER_CHECKPOINT.get(ms["trigger"])
-        due = cp <= stage if cp is not None else any_delivered
-        if not due:
+        if not milestone_reached(so, ms):
             continue
         st = _milestone_state(so, idx, ms, grand_total)
         if st["ok"]:
@@ -346,7 +385,7 @@ def payment_gate(so: SalesOrder, milestones: List[Dict], hide_prices: bool = Fal
     return {
         "blocked": bool(blocking),
         "checkpoint": so.stage,
-        "message": f"Waiting for payment – Sales must invoice and collect {', '.join(blocking)} first" if blocking else "",
+        "message": f"Waiting for payment – Sales must collect {', '.join(blocking)} first" if blocking else "",
         "pending": pending,
     }
 
@@ -380,11 +419,8 @@ def so_effective_status(so: SalesOrder) -> str:
     return st
 
 
-def compute_customer_stats(customer: Customer, ref_date: Optional[str] = None) -> Dict:
-    ref = ref_date or today_str()
+def compute_customer_stats(customer: Customer) -> Dict:
     invs = live_invoices(customer.invoices or [])
-    outstanding = r2(sum(invoice_balance(i) for i in invs))
-    overdue = r2(sum(invoice_balance(i) for i in invs if invoice_status(i, ref) == "Overdue"))
     total_sales = r2(
         sum(
             compute_doc_totals(o.lines, o.discount_percent, o.vat_enabled, o.vat_percent)["grand_total"]
@@ -392,101 +428,63 @@ def compute_customer_stats(customer: Customer, ref_date: Optional[str] = None) -
             if o.stage != "Cancelled"
         )
     )
-
-    lates: List[int] = []
-    paid_cnt = 0
-    on_time = 0
-    max_open = 0
-
-    for inv in invs:
-        st = invoice_status(inv, ref)
-        if st == "Paid":
-            pay_dates = sorted([p.payment_date for p in inv.payments if p.payment_date])
-            last_pay = pay_dates[-1] if pay_dates else inv.due_date
-            late = max(0, diff_days(last_pay, inv.due_date))
-            lates.append(late)
-            paid_cnt += 1
-            if late == 0:
-                on_time += 1
-        else:
-            od = diff_days(ref, inv.due_date)
-            if od > 0:
-                lates.append(od)
-                max_open = max(max_open, od)
-
-    avg_late = r2(sum(lates) / len(lates)) if lates else 0.0
-    worst = max(max_open, avg_late)
-    if not invs or (paid_cnt == 0 and worst == 0):  # no paid history and nothing overdue yet
-        grade = "New"
-    elif worst > 30:
-        grade = "D"
-    elif worst > 15:
-        grade = "C"
-    elif worst > 0:
-        grade = "B"
-    else:
-        grade = "A"
-
     return {
-        "rating": grade,
-        "rating_label": RATING_META[grade]["label"],
-        "rating_color": RATING_META[grade]["color"],
-        "avg_days_late": avg_late,
-        "max_open_overdue": max_open,
-        "on_time_pct": int(round((on_time / paid_cnt) * 100)) if paid_cnt > 0 else None,
-        "outstanding": outstanding,
-        "overdue": overdue,
+        "outstanding": r2(sum(invoice_balance(i) for i in invs)),
         "total_sales": total_sales,
         "invoice_count": len(invs),
     }
 
 
-def bill_for_trigger(
-    db: Session,
-    so: SalesOrder,
-    trigger: str,
-    issue_date: str,
-    ratio: float = 1.0,
-    dn: Optional[DeliveryNote] = None,
-) -> List[Invoice]:
-    """Generate milestone invoices for a Sales Order on order, production, or delivery trigger."""
-    term = db.query(PaymentTerm).filter(PaymentTerm.id == so.payment_term_id).first() if so.payment_term_id else None
-    if not term:
-        term = db.query(PaymentTerm).filter(PaymentTerm.is_default == True).first() or db.query(PaymentTerm).first()
-    milestones = parse_term_milestones(term)
+def milestone_reached(so: SalesOrder, ms: Dict) -> bool:
+    """Has the order reached the checkpoint where this payment stage becomes payable?"""
+    cp = TRIGGER_CHECKPOINT.get(ms["trigger"])
+    if cp is not None:
+        return STAGE_ORDER.get(so.stage, -1) >= cp
+    return any((l.delivered_qty or 0) > 0 for l in so.lines)
+
+
+def create_due_record(db: Session, so: SalesOrder, idx: int, ms: Dict, amount: float) -> Invoice:
+    """The internal "amount due" record of a payment stage (table `invoices`)."""
+    today = today_str()
+    inv = Invoice(
+        invoice_number=generate_doc_number(db, "INV", Invoice, "invoice_number", today),
+        sales_order=so,
+        customer_id=so.customer_id,
+        milestone_index=idx,
+        milestone_label=ms["label"],
+        milestone_trigger=ms["trigger"],
+        issue_date=today,
+        due_date=today,  # required column; never shown
+        amount=amount,
+    )
+    db.add(inv)
+    db.flush()
+    return inv
+
+
+def unbilled_amount(so: SalesOrder, idx: int, ms: Dict) -> float:
+    """Part of a stage's planned amount that no live record covers yet (0.05 rounding tolerance, as in the gate)."""
     grand_total = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled, so.vat_percent)["grand_total"]
+    recs = [i for i in live_invoices(so.invoices) if i.milestone_index == idx]
+    gap = r2(grand_total * ms["percent"] / 100.0 - sum(float(i.amount or 0.0) for i in recs))
+    return gap if gap > (0.05 if recs else 0) else 0.0
 
-    created: List[Invoice] = []
-    for idx, ms in enumerate(milestones):
-        if ms["trigger"] != trigger:
-            continue
-        amt = r2(grand_total * (ms["percent"] / 100.0) * ratio)
-        if trigger != "delivery":
-            if any(i.milestone_index == idx for i in live_invoices(so.invoices)):
-                continue
-        else:
-            already = r2(sum(float(i.amount or 0.0) for i in live_invoices(so.invoices) if i.milestone_index == idx))
-            cap = r2(grand_total * (ms["percent"] / 100.0))
-            if ratio >= 0.999 or already + amt > cap:
-                amt = r2(cap - already)
-        if amt <= 0:
-            continue
 
-        inv_num = generate_doc_number(db, "INV", Invoice, "invoice_number", issue_date)
-        inv = Invoice(
-            invoice_number=inv_num,
-            sales_order_id=so.id,
-            customer_id=so.customer_id,
-            delivery_note_id=dn.id if dn else None,
-            milestone_index=idx,
-            milestone_label=ms["label"],
-            milestone_trigger=trigger,
-            issue_date=issue_date,
-            due_date=add_days_ymd(issue_date, ms["days"]),
-            amount=amt,
-        )
-        db.add(inv)
-        db.flush()
-        created.append(inv)
-        log_activity(db, issue_date, f"Invoice {inv.invoice_number} ({ms['label']}) issued – ${amt:,.2f}", f"/invoices/{inv.id}")
-    return created
+def ensure_due_records(db: Session, so: SalesOrder) -> None:
+    """Call after anything that can make a stage payable, so it shows in "Still to collect".
+
+    At most one open record per stage. A stage whose record the Owner voided is not re-created automatically.
+    """
+    if so.stage == "Cancelled":
+        return
+    for idx, ms in enumerate(so_milestones(so)):
+        if not milestone_reached(so, ms):
+            continue
+        recs = [i for i in so.invoices if i.milestone_index == idx]
+        live = live_invoices(recs)
+        if (recs and not live) or any(invoice_balance(i) > 0 for i in live):
+            continue
+        amount = unbilled_amount(so, idx, ms)
+        if amount > 0:
+            create_due_record(db, so, idx, ms, amount)
+            log_activity(db, today_str(), f"{so.order_number} – {ms['label']}: ${amount:,.2f} to collect", f"/orders/{so.id}")

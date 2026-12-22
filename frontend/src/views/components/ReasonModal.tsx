@@ -1,3 +1,4 @@
+import { useErrorToast } from '../../lib/notify';
 import React, { useEffect, useState } from 'react';
 import { FormDialog, FormField } from './FormDialog';
 import { Textarea } from '@/components/ui/textarea';
@@ -18,6 +19,7 @@ export const ReasonModal: React.FC<Props> = ({ isOpen, title, hint, confirmText,
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  useErrorToast(err, setErr);
   useEffect(() => {
     if (isOpen) { setReason(''); setErr(null); }
   }, [isOpen]);
@@ -32,10 +34,10 @@ export const ReasonModal: React.FC<Props> = ({ isOpen, title, hint, confirmText,
   };
 
   return (
-    <FormDialog isOpen={isOpen} onClose={onClose} title={title} columns={1} onSubmit={submit} submitText={confirmText} submitVariant={submitVariant ?? (danger ? 'destructive' : undefined)} saving={busy} error={err}>
+    <FormDialog isOpen={isOpen} onClose={onClose} title={title} columns={1} onSubmit={submit} submitText={confirmText} submitVariant={submitVariant ?? (danger ? 'destructive' : undefined)} saving={busy}>
       {hint && <div className="col-span-full text-[13px] text-muted-foreground">{hint}</div>}
       <FormField label="Reason / note" full>
-        <Textarea autoFocus value={reason} onChange={e => setReason(e.target.value)} />
+        <Textarea autoFocus value={reason} placeholder="Write the reason or note" onChange={e => setReason(e.target.value)} />
       </FormField>
     </FormDialog>
   );

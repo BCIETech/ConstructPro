@@ -390,7 +390,6 @@ class QuotationUpdate(BaseModel):
     transport_cost: Optional[float] = None
     installation_cost: Optional[float] = None
     discount_amount: Optional[float] = None
-    tax_percent: Optional[float] = None
     notes: Optional[str] = None
 
 class QuotationOut(QuotationBase):
@@ -579,35 +578,6 @@ class DelayedProjectReportItem(BaseModel):
 
 
 # --- Settings Schemas ---
-class PaymentTermMilestone(BaseModel):
-    milestone: str
-    trigger: str
-    percent: float
-    due: str
-
-class PaymentTermBase(BaseModel):
-    name_en: str
-    name_kh: Optional[str] = None
-    customer_count: int = 0
-    milestones: List[PaymentTermMilestone] = []
-    is_default: bool = False
-
-class PaymentTermCreate(PaymentTermBase):
-    pass
-
-class PaymentTermUpdate(BaseModel):
-    name_en: Optional[str] = None
-    name_kh: Optional[str] = None
-    customer_count: Optional[int] = None
-    milestones: Optional[List[PaymentTermMilestone]] = None
-    is_default: Optional[bool] = None
-
-class PaymentTermOut(PaymentTermBase):
-    id: int
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
 
 class CompanyProfileSchema(BaseModel):
     company_name_kh: str = "ដេប៉ូ វឌ្ឍនា កញ្ចក់ និងអាលុយមីញ៉ូម"

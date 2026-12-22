@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import type { SalesOrder } from '../../models/salesPhase1';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
-/** Top-bar bell: orders with a payment milestone that Sales still has to invoice or collect. */
+/** Top-bar bell: orders with a payment milestone that Sales still has to collect. */
 export const NotificationBell: React.FC = () => {
   const { navCounts, role } = useAuth();
   const navigate = useNavigate();
@@ -56,7 +56,7 @@ export const NotificationBell: React.FC = () => {
           )}
         </div>
         <div className="px-4 pt-2.5 pb-1 text-[11.5px] font-semibold tracking-wide text-slate-500 uppercase">
-          {isPM ? 'Orders waiting for payment' : 'Invoices to create & payments to collect'}
+          {isPM ? 'Orders waiting for payment' : 'Still to collect'}
         </div>
         <div className="max-h-90 overflow-y-auto">
           {orders === null && <div className="px-4 py-4 text-[13px] text-slate-500">Loading…</div>}
@@ -71,14 +71,14 @@ export const NotificationBell: React.FC = () => {
                 className="block w-full cursor-pointer border-0 border-b border-slate-200 bg-white px-4 py-3 text-left last:border-b-0 hover:bg-slate-100"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[13px] font-bold text-slate-900">{o.order_number} · {o.customer_name}</span>
+                  <span className="text-[13px] text-slate-900">{o.order_number} · {o.customer_name}</span>
                   {gate.blocked && (
-                    <span className="shrink-0 rounded-full bg-[#fef3c7] px-2 py-0.5 text-[11px] font-bold text-[#b45309]">PM waiting</span>
+                    <span className="shrink-0 rounded-full bg-[#fef3c7] px-2 py-0.5 text-[11px] text-[#b45309]">PM waiting</span>
                   )}
                 </div>
                 {gate.pending.map(p => (
                   <div key={p.milestone_index} className="mt-0.5 text-[12.5px] text-slate-600">
-                    {isPM ? 'Waiting for Sales' : p.invoiced ? 'Collect payment' : 'Create invoice'} · {p.label}
+                    {isPM ? 'Waiting for Sales' : 'Collect payment'} · {p.label}
                   </div>
                 ))}
               </button>

@@ -12,7 +12,6 @@ interface FormDialogProps {
   submitText?: string;
   submitVariant?: React.ComponentProps<typeof Button>['variant'];
   saving?: boolean;
-  error?: string | null;
   columns?: 1 | 2 | 3;
   maxWidth?: string;
   /** Adds a full-screen toggle to the header. */
@@ -23,11 +22,11 @@ interface FormDialogProps {
 }
 
 /**
- * Standard form dialog: padded body, field grid, error line, Cancel / Submit footer.
+ * Standard form dialog: padded body, field grid, Cancel / Submit footer.
  * Use it for any create/edit form; only build a custom dialog when the layout really differs.
  */
 export const FormDialog: React.FC<FormDialogProps> = ({
-  isOpen, onClose, title, onSubmit, submitText = 'Save', submitVariant, saving, error, columns = 2, maxWidth, expandable, extraActions, children,
+  isOpen, onClose, title, onSubmit, submitText = 'Save', submitVariant, saving, columns = 2, maxWidth, expandable, extraActions, children,
 }) => (
   <Modal isOpen={isOpen} onClose={onClose} title={title} expandable={expandable} maxWidth={maxWidth ?? (columns === 1 ? '480px' : columns === 2 ? '680px' : '860px')}>
     <form onSubmit={onSubmit}>
@@ -35,8 +34,7 @@ export const FormDialog: React.FC<FormDialogProps> = ({
         <div className={cn('grid gap-x-5 gap-y-5', columns === 1 && 'grid-cols-1', columns === 2 && 'grid-cols-1 sm:grid-cols-2', columns === 3 && 'grid-cols-1 sm:grid-cols-3')}>
           {children}
         </div>
-        {error && <div style={{ color: 'var(--erp-text-error)', fontSize: '13px', fontWeight: 600 }}>{error}</div>}
-      </div>
+              </div>
       <div className="erp-modal-footer" style={{ padding: '16px 24px' }}>
         {extraActions}
         <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>

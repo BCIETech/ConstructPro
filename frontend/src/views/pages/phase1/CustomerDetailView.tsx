@@ -1,13 +1,14 @@
+import { useErrorToast } from '../../../lib/notify';
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { Input } from '@/components/ui/input';
 import { AppSelect } from '@/components/ui/app-select';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
-import { PaymentRatingBadge } from '../../components/PaymentRatingBadge';
 import { StatusBadge } from '../../components/StatusBadge';
+import { ContactFormDialog } from '../../components/ContactFormDialog';
 import { fmtDate, fmtMoney, quoteStatusLabel } from '../../../models/salesPhase1';
-import type { SalesCustomerDetail } from '../../../models/salesPhase1';
+import type { CustomerContact, SalesCustomerDetail } from '../../../models/salesPhase1';
 
 export const CustomerDetailView: React.FC = () => {
   const { customerId } = useParams({ strict: false }) as { customerId: string };
@@ -16,6 +17,10 @@ export const CustomerDetailView: React.FC = () => {
   const [customer, setCustomer] = useState<SalesCustomerDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [editContact, setEditContact] = useState<CustomerContact | 'new' | null>(null);
+  const [contactError, setContactError] = useState<string | null>(null);
+  useErrorToast(contactError, setContactError);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -31,11 +36,12 @@ export const CustomerDetailView: React.FC = () => {
   }, [customerId]);
 
   type Act = { id: number; kind: string; note: string; follow_up_date?: string | null; done: boolean; created_by?: string | null; created_at?: string | null };
-  type Stmt = { total_outstanding: number; buckets: Record<string, number>; open_invoices: Array<{ id: number; invoice_number: string; order_number: string; customer_po_number?: string | null; due_date: string; balance: number; days_overdue: number }> };
+  type Stmt = { total_outstanding: number; open_invoices: Array<{ id: number; invoice_number: string; order_number: string; customer_po_number?: string | null; balance: number }> };
   const [acts, setActs] = useState<Act[]>([]);
   const [stmt, setStmt] = useState<Stmt | null>(null);
   const [note, setNote] = useState({ kind: 'Call', note: '', follow_up_date: '' });
   const [noteErr, setNoteErr] = useState<string | null>(null);
+  useErrorToast(noteErr, setNoteErr);
 
   const loadExtras = useCallback(async () => {
     try {
@@ -52,6 +58,18 @@ export const CustomerDetailView: React.FC = () => {
       setNote({ kind: 'Call', note: '', follow_up_date: '' });
       await loadExtras();
     } catch (e: any) { setNoteErr(e.message || 'Unable to save note.'); }
+  };
+
+  // refresh without the full-page loading state
+  const reload = async () => setCustomer(await api.get<SalesCustomerDetail>(`/sales-customers/${customerId}`));
+
+  const removeContact = async (c: CustomerContact) => {
+    if (!window.confirm(`Remove contact "${c.name}"?`)) return;
+    setContactError(null);
+    try {
+      await api.delete(`/sales-customers/${customerId}/contacts/${c.id}`);
+      await reload();
+    } catch (e: any) { setContactError(e.message || 'Unable to remove contact.'); }
   };
 
   const markDone = async (id: number) => {
@@ -78,39 +96,23 @@ export const CustomerDetailView: React.FC = () => {
   return (
     <div className="erp-content" style={{ display: 'block', padding: '20px 24px 36px', overflowY: 'auto', flex: 1 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(0, 2fr)', gap: '16px' }}>
-        {/* Rating card */}
+        {/* Money card */}
         <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', padding: '16px' }}>
-          <div style={{ fontWeight: 700, marginBottom: '12px' }}>Payment rating</div>
-          <div style={{ display: 'flex', gap: '14px', alignItems: 'center' }}>
-            <PaymentRatingBadge rating={s.rating} size="lg" />
-            <div>
-              <div style={{ fontWeight: 700 }}>{s.rating_label}</div>
-              <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)' }}>Based on {s.invoice_count} invoice(s)</div>
-            </div>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '140px 1fr', gap: '8px', marginTop: '14px', fontSize: '13.5px' }}>
-            <span style={{ color: 'var(--erp-text-muted)' }}>Avg. days late</span>
-            <b>{s.avg_days_late}</b>
-            <span style={{ color: 'var(--erp-text-muted)' }}>On-time payments</span>
-            <b>{s.on_time_pct === null ? '–' : `${s.on_time_pct}%`}</b>
-            <span style={{ color: 'var(--erp-text-muted)' }}>Oldest overdue</span>
-            <b style={{ color: s.max_open_overdue > 0 ? '#dc2626' : undefined }}>
-              {s.max_open_overdue > 0 ? `${s.max_open_overdue} days` : '–'}
-            </b>
-            <span style={{ color: 'var(--erp-text-muted)' }}>Outstanding</span>
-            <b>{fmtMoney(s.outstanding)}</b>
-            <span style={{ color: 'var(--erp-text-muted)' }}>Overdue</span>
-            <b style={{ color: s.overdue > 0 ? '#dc2626' : undefined }}>{fmtMoney(s.overdue)}</b>
+          <div style={{ fontWeight: 700, marginBottom: '12px' }}>Money</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '140px 1fr', gap: '8px', fontSize: '13.5px' }}>
+            <span style={{ color: 'var(--erp-text-muted)' }}>Total sales</span>
+            <span>{fmtMoney(s.total_sales)}</span>
+            <span style={{ color: 'var(--erp-text-muted)' }}>Still to collect</span>
+            <span>{fmtMoney(s.outstanding)}</span>
           </div>
 
           {customer.credit_limit > 0 ? (
             <div style={{ marginTop: '14px', fontSize: '12.5px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: 'var(--erp-text-muted)' }}>Credit limit used</span>
-                <b>
+                <span>
                   {fmtMoney(s.outstanding)} / {fmtMoney(customer.credit_limit)}
-                </b>
+                </span>
               </div>
               <div style={{ height: '8px', borderRadius: '6px', backgroundColor: '#eef2f7', overflow: 'hidden', marginTop: '6px' }}>
                 <div
@@ -123,22 +125,6 @@ export const CustomerDetailView: React.FC = () => {
               </div>
             </div>
                     ) : null}
-
-          {(s.rating === 'C' || s.rating === 'D') && (
-            <div
-              style={{
-                marginTop: '14px',
-                padding: '10px 12px',
-                borderRadius: '10px',
-                backgroundColor: '#fef2f2',
-                border: '1px solid #fecaca',
-                color: '#991b1b',
-                fontSize: '13px',
-              }}
-            >
-              Recommend: require 100% payment before production until overdue is cleared.
-            </div>
-          )}
         </div>
 
         {/* Profile card */}
@@ -146,8 +132,8 @@ export const CustomerDetailView: React.FC = () => {
           <div style={{ fontWeight: 700, marginBottom: '12px' }}>Profile</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '16px 24px', fontSize: '14px' }}>
             {([
-              ['Contact name', customer.name],
               ['Company', customer.company],
+              ['Contact person', customer.name],
               ['Phone', customer.phone],
               ['Email', customer.email],
               ['Type', customer.customer_type || 'Retail'],
@@ -168,18 +154,50 @@ export const CustomerDetailView: React.FC = () => {
         </div>
       </div>
 
-      {/* Invoices */}
-      <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden', marginTop: '16px' }}>
+      {/* Contacts and Payments: side by side, stacked on narrow screens */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(480px, 100%), 1fr))', alignItems: 'start', gap: '16px', marginTop: '16px' }}>
+      <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflowX: 'auto' }}>
+        <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--erp-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{ fontWeight: 700 }}>Contacts ({customer.contacts.length})</span>
+          {can('manage_customers') && (
+            <button type="button" className="erp-btn erp-btn-sm" onClick={() => setEditContact('new')}>Add contact</button>
+          )}
+        </div>
+        <table className="erp-table">
+          <thead>
+            <tr><th>Name</th><th>Position</th><th>Phone</th><th>Email</th><th /></tr>
+          </thead>
+          <tbody>
+            {customer.contacts.map(c => (
+              <tr key={c.id}>
+                <td>{c.name}{c.is_main && <span style={{ color: 'var(--erp-primary)', fontSize: 12, fontWeight: 700 }}> · Main</span>}</td>
+                <td>{c.position || '–'}</td>
+                <td>{c.phone || '–'}</td>
+                <td>{c.email || '–'}</td>
+                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  {can('manage_customers') && (
+                    <>
+                      <button type="button" className="erp-btn erp-btn-sm" onClick={() => setEditContact(c)}>Edit</button>{' '}
+                      {!c.is_main && <button type="button" className="erp-btn erp-btn-sm" onClick={() => removeContact(c)}>Remove</button>}
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {/* Payments */}
+      <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflowX: 'auto' }}>
         <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--erp-border)', fontWeight: 700 }}>
-          Invoices ({customer.invoices.length})
+          Payments ({customer.invoices.length})
         </div>
         <table className="erp-table">
           <thead>
             <tr>
-              <th>Invoice</th>
+              <th>Order</th>
               <th>Date</th>
               <th>Milestone</th>
-              <th>Due</th>
               <th style={{ textAlign: 'right' }}>Amount</th>
               <th style={{ textAlign: 'right' }}>Balance</th>
               <th>Status</th>
@@ -188,17 +206,16 @@ export const CustomerDetailView: React.FC = () => {
           <tbody>
             {customer.invoices.length === 0 ? (
               <tr>
-                <td colSpan={7} style={{ textAlign: 'center', padding: '20px', color: 'var(--erp-text-muted)' }}>
-                  No invoices yet
+                <td colSpan={6} style={{ textAlign: 'center', padding: '20px', color: 'var(--erp-text-muted)' }}>
+                  Nothing to collect yet
                 </td>
               </tr>
             ) : (
               customer.invoices.map(i => (
                 <tr key={i.id} style={{ cursor: 'pointer' }} onClick={() => navigate({ to: `/invoices/${i.id}` })}>
-                  <td style={{ fontFamily: 'var(--erp-mono-font)', fontSize: '13px' }}>{i.invoice_number}</td>
+                  <td style={{ fontFamily: 'var(--erp-mono-font)', fontSize: '13px' }}>{i.sales_order_number}</td>
                   <td>{fmtDate(i.issue_date)}</td>
                   <td>{i.milestone_label}</td>
-                  <td>{fmtDate(i.due_date)}</td>
                   <td style={{ textAlign: 'right' }}>{fmtMoney(i.amount)}</td>
                   <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtMoney(i.balance)}</td>
                   <td>
@@ -210,6 +227,16 @@ export const CustomerDetailView: React.FC = () => {
           </tbody>
         </table>
       </div>
+
+      </div>
+      {editContact && (
+        <ContactFormDialog
+          customerId={customer.id}
+          contact={editContact === 'new' ? undefined : editContact}
+          onClose={() => setEditContact(null)}
+          onSaved={reload}
+        />
+      )}
 
       {/* Quotes & Orders */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px', marginTop: '16px' }}>
@@ -277,26 +304,15 @@ export const CustomerDetailView: React.FC = () => {
         <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', padding: '16px', marginTop: '16px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
             <span style={{ fontWeight: 700 }}>Statement – what this customer owes</span>
-            <b>{fmtMoney(stmt.total_outstanding)}</b>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', marginBottom: '12px' }}>
-            {([['Not yet due', 'current'], ['1–30 days late', 'd1_30'], ['31–60 days late', 'd31_60'], ['60+ days late', 'd61_plus']] as const).map(([l, k]) => (
-              <div key={k} style={{ border: '1px solid var(--erp-border)', borderRadius: 12, padding: '10px 12px' }}>
-                <div style={{ fontSize: 12, color: 'var(--erp-text-muted)' }}>{l}</div>
-                <div style={{ fontWeight: 700, color: k !== 'current' && stmt.buckets[k] > 0 ? '#dc2626' : undefined }}>{fmtMoney(stmt.buckets[k])}</div>
-              </div>
-            ))}
+            <span>{fmtMoney(stmt.total_outstanding)}</span>
           </div>
           {stmt.open_invoices.length > 0 && (
             <table className="erp-table">
-              <thead><tr><th>Invoice</th><th>Order / PO</th><th>Due</th><th style={{ textAlign: 'right' }}>Late</th><th style={{ textAlign: 'right' }}>Balance</th></tr></thead>
+              <thead><tr><th>Order / PO</th><th style={{ textAlign: 'right' }}>Still to collect</th></tr></thead>
               <tbody>
                 {stmt.open_invoices.map(i => (
                   <tr key={i.id}>
-                    <td><Link to={`/invoices/${i.id}`} style={{ color: 'var(--erp-primary)', fontWeight: 600 }}>{i.invoice_number}</Link></td>
-                    <td>{i.order_number}{i.customer_po_number ? ` · PO ${i.customer_po_number}` : ''}</td>
-                    <td>{i.due_date}</td>
-                    <td style={{ textAlign: 'right' }}>{i.days_overdue ? `${i.days_overdue} d` : '–'}</td>
+                    <td><Link to={`/invoices/${i.id}`} style={{ color: 'var(--erp-primary)', fontWeight: 600 }}>{i.order_number}{i.customer_po_number ? ` · PO ${i.customer_po_number}` : ''}</Link></td>
                     <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtMoney(i.balance)}</td>
                   </tr>
                 ))}
@@ -313,17 +329,16 @@ export const CustomerDetailView: React.FC = () => {
             <AppSelect value={note.kind} onChange={e => setNote(n => ({ ...n, kind: e.target.value }))}>
               <option>Call</option><option>Visit</option><option>Telegram</option><option>Note</option>
             </AppSelect>
-            <Input className="erp-input" placeholder="What was discussed?" value={note.note} onChange={e => setNote(n => ({ ...n, note: e.target.value }))} />
+            <Input className="erp-input" placeholder="What was discussed?" aria-label="Contact note" value={note.note} onChange={e => setNote(n => ({ ...n, note: e.target.value }))} />
             <Input className="erp-input" type="date" title="Follow-up date (optional)" value={note.follow_up_date} onChange={e => setNote(n => ({ ...n, follow_up_date: e.target.value }))} />
             <button type="button" className="erp-btn erp-btn-primary" onClick={addNote}>Add</button>
           </div>
-          {noteErr && <div style={{ color: 'var(--erp-text-error)', fontSize: 13, marginTop: 6 }}>{noteErr}</div>}
           <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {acts.length === 0 && <div style={{ color: 'var(--erp-text-muted)', fontSize: 13 }}>No contact notes yet.</div>}
             {acts.map(a => (
               <div key={a.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, borderTop: '1px solid var(--erp-border)', paddingTop: 8 }}>
                 <div>
-                  <b>{a.kind}</b> · {a.note}
+                  <span>{a.kind}</span> · {a.note}
                   <div style={{ fontSize: 12, color: 'var(--erp-text-muted)' }}>{a.created_by} · {a.created_at?.slice(0, 10)}</div>
                 </div>
                 {a.follow_up_date && (
