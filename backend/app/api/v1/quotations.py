@@ -38,8 +38,7 @@ def create_quotation(payload: QuotationCreate, db: Session = Depends(get_db)):
         payload.installation_cost
     )
     after_discount = max(0.0, subtotal - payload.discount_amount)
-    tax_amount = after_discount * (payload.tax_percent / 100.0)
-    total_amount = round(after_discount + tax_amount, 2)
+    total_amount = round(after_discount, 2)  # no VAT on new documents
     # Expected profit = total - (material + transport)
     direct_cost = payload.material_cost + payload.transport_cost
     profit = round(max(0.0, total_amount - direct_cost), 2)
@@ -55,7 +54,7 @@ def create_quotation(payload: QuotationCreate, db: Session = Depends(get_db)):
         installation_cost=payload.installation_cost,
         subtotal=round(subtotal, 2),
         discount_amount=payload.discount_amount,
-        tax_percent=payload.tax_percent,
+        tax_percent=0.0,
         total_amount=total_amount,
         expected_profit=profit,
         valid_until=payload.valid_until,

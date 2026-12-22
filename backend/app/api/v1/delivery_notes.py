@@ -1,4 +1,4 @@
-"""Phase 1 Delivery Notes API: partial/full delivery, dispatch, confirmation, auto-invoicing."""
+"""Phase 1 Delivery Notes API: partial/full delivery, dispatch, confirmation."""
 
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -14,6 +14,8 @@ from app.schemas.sales_phase1 import (
 )
 from app.services.sales_workflow_service import (
     can_access_salesperson,
+    doc_contacts,
+    ensure_due_records,
     generate_doc_number,
     get_current_user,
     is_sales_role,
@@ -59,6 +61,7 @@ def serialize_dn(db: Session, dn: DeliveryNote, hide_prices: bool = False) -> De
         sales_order_id=dn.sales_order_id,
         sales_order_number=so.order_number if so else "–",
         customer_id=dn.customer_id,
+        contacts=doc_contacts(so),
         customer_name=c.name if c else "–",
         customer_company=c.company if c else None,
         customer_phone=c.phone if c else None,
@@ -110,6 +113,8 @@ def create_delivery_note(
     so = db.query(SalesOrder).filter(SalesOrder.id == payload.sales_order_id).first()
     if not so:
         raise HTTPException(status_code=404, detail="Sales Order not found")
+    if so.stage != "Ready for Delivery":  # also covers Cancelled
+        raise HTTPException(status_code=400, detail=f"{so.order_number} is not ready for delivery")
     gate = payment_gate(so, so_milestones(so))
     if gate["blocked"]:
         raise HTTPException(status_code=400, detail=gate["message"])
@@ -205,6 +210,8 @@ def confirm_delivered(
             sol.delivered_qty = min(int(sol.quantity), int(sol.delivered_qty or 0) + int(dl.quantity))
 
     log_activity(db, d_date, f"{dn.dn_number} delivered – received by {dn.received_by}", f"/deliveries/{dn.id}")
+    if so:
+        ensure_due_records(db, so)
 
     db.commit()
     db.refresh(dn)

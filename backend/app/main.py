@@ -4,7 +4,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
-from app.core.database import Base, engine
+from app.core.database import Base, SessionLocal, engine
+from app.models.entities import SalesOrder
+from app.services.sales_workflow_service import backfill_contacts, ensure_due_records, standard_term
 import app.models
 from app.api.v1 import api_router
 import asyncio
@@ -81,6 +83,7 @@ def init_db(retries: int = 10, delay: int = 2):
                         ("vat_percent", "FLOAT DEFAULT 10.0"),
                         ("rejection_reason", "VARCHAR(255)"),
                         ("sales_order_id", "INTEGER"),
+                        ("contact_persons", "TEXT"),
                     ]
                     for col_name, col_def in quote_migrations:
                         if col_name not in existing_cols:
@@ -95,6 +98,8 @@ def init_db(retries: int = 10, delay: int = 2):
                         ("revision", "INTEGER DEFAULT 0"),
                         ("cancel_reason", "VARCHAR(255)"),
                         ("vat_percent", "FLOAT DEFAULT 10.0"),
+                        ("contact_persons", "TEXT"),
+                        ("total_cost", "FLOAT"),
                     ],
                     "invoices": [
                         ("voided", "BOOLEAN DEFAULT FALSE"),
@@ -159,10 +164,50 @@ def init_db(retries: int = 10, delay: int = 2):
             time.sleep(delay)
     raise RuntimeError("Failed to connect to the database after multiple retries.")
 
+def ensure_standard_term():
+    """The one payment term new quotations and orders use; safe to run on every start."""
+    db = SessionLocal()
+    try:
+        standard_term(db)
+        db.commit()
+    except Exception:
+        logger.exception("Could not create the standard payment term")
+    finally:
+        db.close()
+
+
+def backfill_due_records():
+    """Orders that reached a payment stage before records were automatic; safe to run on every start."""
+    db = SessionLocal()
+    try:
+        for so in db.query(SalesOrder).filter(SalesOrder.stage != "Cancelled").all():
+            ensure_due_records(db, so)
+        db.commit()
+    except Exception:
+        logger.exception("Could not create missing payment-due records")
+    finally:
+        db.close()
+
+
+def backfill_main_contacts():
+    """Customers from before multiple contacts get their main contact; safe to run on every start."""
+    db = SessionLocal()
+    try:
+        backfill_contacts(db)
+        db.commit()
+    except Exception:
+        logger.exception("Could not create missing main contacts")
+    finally:
+        db.close()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Initialize clean database schema on startup
     init_db()
+    ensure_standard_term()
+    backfill_due_records()
+    backfill_main_contacts()
     poller = asyncio.create_task(poll_telegram_updates()) if telegram_enabled() else None
     yield
     if poller:

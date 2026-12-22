@@ -97,6 +97,25 @@ class Customer(Base):
     sales_orders = relationship("SalesOrder", back_populates="customer")
     invoices = relationship("Invoice", back_populates="customer")
     payments = relationship("Payment", back_populates="customer")
+    contacts = relationship(
+        "CustomerContact", cascade="all, delete-orphan", order_by="CustomerContact.id"
+    )
+
+
+class CustomerContact(Base):
+    """A person at a customer (company); exactly one per customer is the main contact."""
+
+    __tablename__ = "customer_contacts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    customer_id = Column(
+        Integer, ForeignKey("customers.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name = Column(String(255), nullable=False)
+    position = Column(String(100), nullable=True)
+    phone = Column(String(50), nullable=True)
+    email = Column(String(100), nullable=True)
+    is_main = Column(Boolean, default=False)
 
 
 class ProductCategory(Base):
@@ -377,6 +396,7 @@ class Quotation(Base):
     notes = Column(Text, nullable=True)
     rejection_reason = Column(String(255), nullable=True)
     sales_order_id = Column(Integer, nullable=True)
+    contact_persons = Column(Text, nullable=True)  # JSON snapshot of the chosen contacts
     created_at = Column(DateTime, default=datetime.utcnow)
 
     customer = relationship("Customer", back_populates="quotations")
@@ -581,9 +601,11 @@ class SalesOrder(Base):
     deposit_confirm_note = Column(String(255), nullable=True)
     revision = Column(Integer, default=0)  # +1 on every post-confirmation amendment
     cancel_reason = Column(String(255), nullable=True)
+    total_cost = Column(Float, nullable=True)  # Owner-only; NULL = not set
     prod_start_date = Column(String(20), nullable=True)
     ready_date = Column(String(20), nullable=True)
     ready_on_date = Column(String(20), nullable=True)
+    contact_persons = Column(Text, nullable=True)  # JSON snapshot of the chosen contacts
     notes = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 

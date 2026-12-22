@@ -1,7 +1,7 @@
 """Pydantic schemas for Depo Wattana Phase 1 Sales App."""
 
-from typing import List, Optional
-from pydantic import BaseModel, Field
+from typing import Annotated, List, Optional, Literal
+from pydantic import BaseModel, Field, StringConstraints
 
 
 # --- Users & Quotas ---
@@ -26,7 +26,6 @@ class QuotaUpdateItem(BaseModel):
 class QuotaBatchUpdate(BaseModel):
     quotas: List[QuotaUpdateItem]
     month: Optional[str] = Field(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")  # defaults to the current month
-    team_target: Optional[float] = Field(default=None, ge=0)  # company-wide target; omitted = unchanged, 0 = use the sum of the quotas
 
 
 class SalespersonScoreOut(BaseModel):
@@ -46,7 +45,6 @@ class TargetQuotaSummaryOut(BaseModel):
     month_label: str
     pace_pct: int
     team_target: float
-    team_target_custom: Optional[float] = None  # the typed company-wide target, if one is set
     achieved: float
     forecast: float
     gap: float
@@ -75,31 +73,45 @@ class CatalogItemOut(CatalogItemCreate):
 # --- Customer Phase 1 ---
 
 class CustomerStatsOut(BaseModel):
-    rating: str
-    rating_label: str
-    rating_color: str
-    avg_days_late: float
-    max_open_overdue: int
-    on_time_pct: Optional[int] = None
     outstanding: float
-    overdue: float
     total_sales: float
     invoice_count: int
 
 
+class ContactIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+    position: Optional[str] = Field(None, max_length=100)
+    phone: Optional[str] = Field(None, max_length=50)
+    email: Optional[str] = Field(None, max_length=100)
+    is_main: bool = False
+
+
+class ContactOut(BaseModel):
+    id: int
+    name: str
+    position: Optional[str] = None
+    phone: Optional[str] = None
+    email: Optional[str] = None
+    is_main: bool = False
+
+    class Config:
+        from_attributes = True
+
+
 class CustomerPhase1Create(BaseModel):
-    name: str = Field(..., min_length=1)
-    company: Optional[str] = None
+    name: str = Field(..., min_length=1)  # the person representing the company
+    company: str = Field(..., min_length=1)
     phone: str = Field(..., min_length=1)
     email: Optional[str] = None
     address: Optional[str] = None
     province: Optional[str] = "Phnom Penh"
     customer_type: Optional[str] = "Retail"
     lead_source: Optional[str] = "Facebook"
-    default_payment_term_id: Optional[int] = None
     credit_limit: float = Field(0.0, ge=0)
     salesperson: Optional[str] = None
     notes: Optional[str] = None
+    contact_position: Optional[str] = Field(None, max_length=100)  # of the main contact (name/phone/email above)
+    contacts: List[ContactIn] = []  # further contacts
 
 
 class CustomerPhase1Update(BaseModel):
@@ -111,7 +123,6 @@ class CustomerPhase1Update(BaseModel):
     province: Optional[str] = None
     customer_type: Optional[str] = None
     lead_source: Optional[str] = None
-    default_payment_term_id: Optional[int] = None
     credit_limit: Optional[float] = Field(default=None, ge=0)
     salesperson: Optional[str] = None
     notes: Optional[str] = None
@@ -127,18 +138,19 @@ class CustomerPhase1Out(BaseModel):
     province: Optional[str] = None
     customer_type: Optional[str] = None
     lead_source: Optional[str] = None
-    default_payment_term_id: Optional[int] = None
-    default_payment_term_name: Optional[str] = None
     credit_limit: float = 0.0
     salesperson: Optional[str] = None
     notes: Optional[str] = None
     stats: CustomerStatsOut
+    contacts: List[ContactOut] = []
 
 
 # --- Quotations Phase 1 ---
 
 class DocumentLineIn(BaseModel):
-    catalog_item_code: str
+    catalog_item_code: str  # "CUSTOM" = typed by hand, then item_name and uom apply
+    item_name: Optional[str] = Field(None, max_length=255)
+    uom: Optional[Literal["m²", "m", "set", "lot"]] = None
     width_mm: float = Field(0.0, ge=0)
     height_mm: float = Field(0.0, ge=0)
     quantity: int = Field(1, ge=1)
@@ -166,30 +178,26 @@ class DocumentLineOut(BaseModel):
 class QuotationPhase1Create(BaseModel):
     customer_id: int
     salesperson: Optional[str] = None
-    payment_term_id: Optional[int] = None
     quote_date: Optional[str] = None
     valid_until_date: Optional[str] = None
     site_address: Optional[str] = ""
     discount_percent: float = Field(0.0, ge=0, le=100)
-    vat_enabled: bool = False
-    vat_percent: float = Field(10.0, ge=0, le=100)
     notes: Optional[str] = None
     status: str = "Draft"  # Draft or Sent
+    contact_ids: List[int] = []  # persons in charge
     lines: List[DocumentLineIn] = Field(..., min_length=1)
 
 
 class QuotationPhase1Update(BaseModel):
     customer_id: Optional[int] = None
     salesperson: Optional[str] = None
-    payment_term_id: Optional[int] = None
     quote_date: Optional[str] = None
     valid_until_date: Optional[str] = None
     site_address: Optional[str] = None
     discount_percent: Optional[float] = Field(default=None, ge=0, le=100)
-    vat_enabled: Optional[bool] = None
-    vat_percent: Optional[float] = Field(default=None, ge=0, le=100)
     notes: Optional[str] = None
     status: Optional[str] = None
+    contact_ids: Optional[List[int]] = None
     lines: Optional[List[DocumentLineIn]] = None
 
 
@@ -199,8 +207,8 @@ class QuotationRejectIn(BaseModel):
 
 class QuotationConvertIn(BaseModel):
     requested_delivery_date: Optional[str] = None
-    override_payment_term_id: Optional[int] = None
     customer_po_number: Optional[str] = None
+    total_cost: Optional[float] = Field(None, ge=0, allow_inf_nan=False)  # Owner only
 
 
 class MilestoneScheduleItem(BaseModel):
@@ -209,8 +217,6 @@ class MilestoneScheduleItem(BaseModel):
     trigger: str
     trigger_label: str
     percent: float
-    days: int
-    due: str
     planned_amount: float
     invoiced_amount: float = 0.0
     invoices: List[dict] = []
@@ -222,12 +228,11 @@ class QuotationPhase1Out(BaseModel):
     quotation_number: str
     version: int
     customer_id: int
+    contacts: List[dict] = []  # persons in charge: {id, name, position, phone}
     customer_name: str
     customer_company: Optional[str] = None
     customer_phone: Optional[str] = None
     customer_address: Optional[str] = None
-    customer_rating: str
-    customer_overdue: float
     salesperson: Optional[str] = None
     payment_term_id: Optional[int] = None
     payment_term_name: Optional[str] = None
@@ -262,11 +267,11 @@ class SalesOrderOut(BaseModel):
     quotation_id: Optional[int] = None
     quotation_number: Optional[str] = None
     customer_id: int
+    contacts: List[dict] = []  # persons in charge: {id, name, position, phone}
     customer_name: str
     customer_company: Optional[str] = None
     customer_phone: Optional[str] = None
     customer_address: Optional[str] = None
-    customer_rating: str
     order_date: str
     requested_delivery_date: Optional[str] = None
     salesperson: Optional[str] = None
@@ -295,10 +300,15 @@ class SalesOrderOut(BaseModel):
     billed_amount: Optional[float] = None
     paid_amount: Optional[float] = None
     balance_amount: Optional[float] = None
+    total_cost: Optional[float] = None  # filled for the Owner only
     lines: List[DocumentLineOut] = []
     schedule: List[MilestoneScheduleItem] = []
     delivery_notes: List[dict] = []
     invoices: List[dict] = []
+
+
+class OrderCostIn(BaseModel):
+    total_cost: Optional[float] = Field(..., ge=0, allow_inf_nan=False)  # null clears it
 
 
 class ReasonIn(BaseModel):
@@ -307,7 +317,6 @@ class ReasonIn(BaseModel):
 
 class InvoiceReviseIn(BaseModel):
     amount: float = Field(..., gt=0)
-    due_date: str
     reason: str = Field(..., min_length=3, max_length=255)
 
 
@@ -319,8 +328,6 @@ class SalesOrderAmendIn(BaseModel):
     reason: str = Field(..., min_length=3, max_length=255)
     lines: List[AmendLineIn] = Field(..., min_length=1)
     discount_percent: Optional[float] = Field(default=None, ge=0, le=100)
-    vat_enabled: Optional[bool] = None
-    vat_percent: Optional[float] = Field(default=None, ge=0, le=100)
     requested_delivery_date: Optional[str] = None
     customer_po_number: Optional[str] = None
     site_address: Optional[str] = None
@@ -371,6 +378,7 @@ class DeliveryNoteOut(BaseModel):
     sales_order_id: int
     sales_order_number: str
     customer_id: int
+    contacts: List[dict] = []  # persons in charge: {id, name, position, phone}
     customer_name: str
     customer_company: Optional[str] = None
     customer_phone: Optional[str] = None
@@ -396,7 +404,19 @@ class PaymentCreateIn(BaseModel):
     notes: Optional[str] = ""
 
 
-class PaymentOut(BaseModel):
+class OrderItemsOut(BaseModel):
+    """Sales order items and totals, listed on invoice and receipt printouts."""
+    order_lines: List[DocumentLineOut] = []
+    order_subtotal: float = 0.0
+    order_discount_percent: float = 0.0
+    order_discount_amount: float = 0.0
+    order_vat_enabled: bool = False
+    order_vat_percent: float = 0.0
+    order_vat_amount: float = 0.0
+    order_total: float = 0.0
+
+
+class PaymentOut(OrderItemsOut):
     id: int
     receipt_number: str
     invoice_id: int
@@ -405,6 +425,7 @@ class PaymentOut(BaseModel):
     sales_order_number: str
     milestone_label: str
     customer_id: int
+    contacts: List[dict] = []  # persons in charge: {id, name, position, phone}
     customer_name: str
     customer_company: Optional[str] = None
     customer_phone: Optional[str] = None
@@ -416,7 +437,7 @@ class PaymentOut(BaseModel):
     invoice_remaining_balance: float
 
 
-class InvoiceOut(BaseModel):
+class InvoiceOut(OrderItemsOut):
     id: int
     invoice_number: str
     sales_order_id: int
@@ -427,23 +448,17 @@ class InvoiceOut(BaseModel):
     customer_company: Optional[str] = None
     customer_phone: Optional[str] = None
     customer_address: Optional[str] = None
-    customer_rating: str
-    customer_rating_label: str
     delivery_note_id: Optional[int] = None
     delivery_note_number: Optional[str] = None
     milestone_index: int
     milestone_label: str
     milestone_trigger: str
     payment_term_name: Optional[str] = None
-    order_total: float
-    order_vat_enabled: bool
     issue_date: str
-    due_date: str
     amount: float
     paid_amount: float
     balance: float
     status: str
-    days_overdue: int
     customer_po_number: Optional[str] = None
     voided: bool = False
     void_reason: Optional[str] = None
@@ -462,7 +477,6 @@ class TargetHistoryMonth(BaseModel):
     month_label: str
     is_current: bool = False
     team_target: float
-    team_target_custom: Optional[float] = None
     achieved: float
     pct: int
     people: List[TargetHistoryPerson]

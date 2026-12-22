@@ -1,4 +1,4 @@
-"""Phase 1 Invoices, Payments & Receipts API."""
+"""Phase 1 Payments & Receipts API. `Invoice` is only the internal "amount due" record; users see receipts."""
 
 import csv
 import io
@@ -7,27 +7,50 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models.entities import AppUser, Invoice, Payment, PaymentTerm
+from app.models.entities import AppUser, Invoice, Payment, PaymentTerm, SalesOrder
+from app.api.v1.sales_orders import document_line_out
 from app.schemas.sales_phase1 import InvoiceOut, InvoiceReviseIn, PaymentCreateIn, PaymentOut, ReasonIn
 from app.services.sales_workflow_service import (
+    doc_contacts,
     can_access_salesperson,
-    compute_customer_stats,
     compute_doc_totals,
+    create_due_record,
+    ensure_due_records,
     generate_doc_number,
     get_current_user,
     invoice_balance,
-    invoice_days_overdue,
     invoice_paid_amount,
     invoice_status,
     is_sales_role,
+    live_invoices,
     log_activity,
+    milestone_reached,
     r2,
     require_permission,
+    so_milestones,
     today_str,
+    unbilled_amount,
 )
 
 invoices_router = APIRouter()
 payments_router = APIRouter()
+
+
+def order_items(so) -> dict:
+    """Order items + totals for receipt printouts. Callers already require view_prices."""
+    if not so:
+        return {}
+    t = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled, so.vat_percent)
+    return {
+        "order_lines": [document_line_out(l) for l in so.lines],
+        "order_subtotal": t["subtotal"],
+        "order_discount_percent": float(so.discount_percent or 0.0),
+        "order_discount_amount": t["discount_amount"],
+        "order_vat_enabled": bool(so.vat_enabled),
+        "order_vat_percent": float(so.vat_percent or 0.0) if so.vat_enabled else 0.0,
+        "order_vat_amount": t["vat_amount"],
+        "order_total": t["grand_total"],
+    }
 
 
 def serialize_payment(p: Payment) -> PaymentOut:
@@ -35,6 +58,7 @@ def serialize_payment(p: Payment) -> PaymentOut:
     so = inv.sales_order if inv else None
     c = p.customer
     return PaymentOut(
+        **order_items(so),
         id=p.id,
         receipt_number=p.receipt_number,
         invoice_id=p.invoice_id,
@@ -43,6 +67,7 @@ def serialize_payment(p: Payment) -> PaymentOut:
         sales_order_number=so.order_number if so else "–",
         milestone_label=inv.milestone_label if inv else "",
         customer_id=p.customer_id,
+        contacts=doc_contacts(so),
         customer_name=c.name if c else "–",
         customer_company=c.company if c else None,
         customer_phone=c.phone if c else None,
@@ -51,18 +76,18 @@ def serialize_payment(p: Payment) -> PaymentOut:
         amount=float(p.amount or 0.0),
         method=p.method,
         reference=p.reference or "",
-        invoice_remaining_balance=invoice_balance(inv) if inv else 0.0,
+        # balance right after this payment, so reprinting an older receipt does not change it
+        invoice_remaining_balance=r2(max(0.0, float(inv.amount or 0.0) - sum(float(x.amount or 0.0) for x in inv.payments if x.id <= p.id))) if inv else 0.0,
     )
 
 
 def serialize_invoice(db: Session, inv: Invoice) -> InvoiceOut:
     so = inv.sales_order
     c = inv.customer
-    c_stats = compute_customer_stats(c) if c else {"rating": "New", "rating_label": "New customer"}
     term = db.query(PaymentTerm).filter(PaymentTerm.id == so.payment_term_id).first() if (so and so.payment_term_id) else None
-    order_total = compute_doc_totals(so.lines, so.discount_percent, so.vat_enabled, so.vat_percent)["grand_total"] if so else 0.0
 
     return InvoiceOut(
+        **order_items(so),
         id=inv.id,
         invoice_number=inv.invoice_number,
         sales_order_id=inv.sales_order_id,
@@ -73,23 +98,17 @@ def serialize_invoice(db: Session, inv: Invoice) -> InvoiceOut:
         customer_company=c.company if c else None,
         customer_phone=c.phone if c else None,
         customer_address=c.address if c else None,
-        customer_rating=c_stats["rating"],
-        customer_rating_label=c_stats["rating_label"],
         delivery_note_id=inv.delivery_note_id,
         delivery_note_number=inv.delivery_note.dn_number if inv.delivery_note else None,
         milestone_index=inv.milestone_index,
         milestone_label=inv.milestone_label,
         milestone_trigger=inv.milestone_trigger,
         payment_term_name=term.name_en if term else None,
-        order_total=order_total,
-        order_vat_enabled=bool(so.vat_enabled) if so else False,
         issue_date=inv.issue_date,
-        due_date=inv.due_date,
         amount=float(inv.amount or 0.0),
         paid_amount=invoice_paid_amount(inv),
         balance=invoice_balance(inv),
         status=invoice_status(inv),
-        days_overdue=invoice_days_overdue(inv),
         customer_po_number=so.customer_po_number if so else None,
         voided=bool(inv.voided),
         void_reason=inv.void_reason,
@@ -132,7 +151,7 @@ def export_invoices_csv(
     buf = io.StringIO()
     buf.write("\ufeff")
     writer = csv.writer(buf)
-    writer.writerow(["Invoice", "Date", "Customer", "Sales Order", "Milestone", "Due Date", "Amount", "Paid", "Balance", "Status", "Days Overdue", "Rating"])
+    writer.writerow(["Ref. No", "Date", "Customer", "Sales Order", "Milestone", "Amount", "Paid", "Balance", "Status"])
     for inv in invs:
         item = serialize_invoice(db, inv)
         writer.writerow([
@@ -141,18 +160,15 @@ def export_invoices_csv(
             item.customer_company or item.customer_name,
             item.sales_order_number,
             item.milestone_label,
-            item.due_date,
             f"{item.amount:.2f}",
             f"{item.paid_amount:.2f}",
             f"{item.balance:.2f}",
             item.status,
-            item.days_overdue,
-            item.customer_rating,
         ])
     return Response(
         content=buf.getvalue(),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="invoices_{today_str()}.csv"'},
+        headers={"Content-Disposition": f'attachment; filename="still_to_collect_{today_str()}.csv"'},
     )
 
 
@@ -165,10 +181,48 @@ def get_invoice(
     require_permission(current_user, "view_prices")
     inv = db.query(Invoice).filter(Invoice.id == invoice_id).first()
     if not inv:
-        raise HTTPException(status_code=404, detail="Invoice not found")
+        raise HTTPException(status_code=404, detail="Payment record not found")
     if inv.sales_order and not can_access_salesperson(current_user, inv.sales_order.salesperson):
         raise HTTPException(status_code=403, detail="Not allowed")
     return serialize_invoice(db, inv)
+
+
+def _checked_amount(amount: float, balance: float) -> float:
+    amt = r2(amount)
+    if amt <= 0:
+        raise HTTPException(status_code=400, detail="Amount must be greater than 0")
+    if amt > balance + 0.005:
+        raise HTTPException(status_code=400, detail=f"Amount cannot exceed balance (${balance:,.2f})")
+    return amt
+
+
+def _lock_order(db: Session, order_id: int) -> None:
+    """Serialises payments per order (no-op on SQLite) so a stage is not created or paid twice at once."""
+    db.query(SalesOrder.id).filter(SalesOrder.id == order_id).with_for_update().first()
+
+
+def _save_payment(db: Session, inv: Invoice, amt: float, payload: PaymentCreateIn) -> PaymentOut:
+    p_date = payload.payment_date or today_str()
+    p = Payment(
+        receipt_number=generate_doc_number(db, "RC", Payment, "receipt_number", p_date),
+        invoice=inv,
+        customer_id=inv.customer_id,
+        payment_date=p_date,
+        amount=amt,
+        method=payload.method,
+        reference=(payload.reference or "").strip(),
+        notes=(payload.notes or "").strip(),
+    )
+    db.add(p)
+    db.flush()
+    so = inv.sales_order
+    cname = inv.customer.company or inv.customer.name if inv.customer else "Customer"
+    log_activity(db, p_date, f"Payment ${amt:,.2f} received from {cname} for {so.order_number if so else '–'} ({inv.milestone_label}) – receipt {p.receipt_number}", f"/invoices/{inv.id}")
+    if so:
+        ensure_due_records(db, so)  # anything the order total still owes on a settled stage
+    db.commit()
+    db.refresh(p)
+    return serialize_payment(p)
 
 
 @invoices_router.post("/{invoice_id}/payments", response_model=PaymentOut, status_code=status.HTTP_201_CREATED)
@@ -181,37 +235,50 @@ def record_payment(
     require_permission(current_user, "record_payment")
     inv = db.query(Invoice).filter(Invoice.id == invoice_id).first()
     if not inv:
-        raise HTTPException(status_code=404, detail="Invoice not found")
+        raise HTTPException(status_code=404, detail="Payment record not found")
     if inv.sales_order and not can_access_salesperson(current_user, inv.sales_order.salesperson):
         raise HTTPException(status_code=403, detail="You can only record payments for your own customers")
+    _lock_order(db, inv.sales_order_id)
     if inv.voided:
-        raise HTTPException(status_code=400, detail="This invoice is void")
-    bal = invoice_balance(inv)
-    amt = r2(payload.amount)
-    if amt <= 0:
-        raise HTTPException(status_code=400, detail="Amount must be greater than 0")
-    if amt > bal + 0.005:
-        raise HTTPException(status_code=400, detail=f"Amount cannot exceed balance (${bal:,.2f})")
+        raise HTTPException(status_code=400, detail="This amount was cancelled")
+    return _save_payment(db, inv, _checked_amount(payload.amount, invoice_balance(inv)), payload)
 
-    p_date = payload.payment_date or today_str()
-    rc_num = generate_doc_number(db, "RC", Payment, "receipt_number", p_date)
-    p = Payment(
-        receipt_number=rc_num,
-        invoice_id=inv.id,
-        customer_id=inv.customer_id,
-        payment_date=p_date,
-        amount=amt,
-        method=payload.method,
-        reference=(payload.reference or "").strip(),
-        notes=(payload.notes or "").strip(),
-    )
-    db.add(p)
-    db.flush()
-    cname = inv.customer.company or inv.customer.name if inv.customer else "Customer"
-    log_activity(db, p_date, f"Payment ${amt:,.2f} received from {cname} for {inv.invoice_number}", f"/invoices/{inv.id}")
-    db.commit()
-    db.refresh(p)
-    return serialize_payment(p)
+
+@payments_router.post("/orders/{order_id}/milestones/{milestone_index}", response_model=PaymentOut, status_code=status.HTTP_201_CREATED)
+def receive_payment(
+    order_id: int,
+    milestone_index: int,
+    payload: PaymentCreateIn,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    """Receive money for a payment stage, creating its "amount due" record in the same transaction if needed."""
+    require_permission(current_user, "record_payment")
+    _lock_order(db, order_id)
+    so = db.query(SalesOrder).filter(SalesOrder.id == order_id).first()
+    if not so:
+        raise HTTPException(status_code=404, detail="Sales Order not found")
+    if not can_access_salesperson(current_user, so.salesperson):
+        raise HTTPException(status_code=403, detail="You can only record payments for your own customers")
+    milestones = so_milestones(so)
+    if not 0 <= milestone_index < len(milestones):
+        raise HTTPException(status_code=404, detail="Payment stage not found")
+    ms = milestones[milestone_index]
+
+    inv = next((i for i in live_invoices(so.invoices) if i.milestone_index == milestone_index and invoice_balance(i) > 0), None)
+    if inv:
+        return _save_payment(db, inv, _checked_amount(payload.amount, invoice_balance(inv)), payload)
+
+    require_permission(current_user, "manage_invoices")
+    if so.stage == "Cancelled":
+        raise HTTPException(status_code=400, detail="This order is cancelled")
+    if not milestone_reached(so, ms):
+        raise HTTPException(status_code=400, detail=f"Not due yet – the order has not reached \"{ms['trigger_label']}\"")
+    due = unbilled_amount(so, milestone_index, ms)
+    if due <= 0:
+        raise HTTPException(status_code=400, detail="Nothing left to collect for this stage")
+    amt = _checked_amount(payload.amount, due)  # validate before creating, so a rejected payment leaves nothing
+    return _save_payment(db, create_due_record(db, so, milestone_index, ms, due), amt, payload)
 
 
 @invoices_router.post("/{invoice_id}/void", response_model=InvoiceOut)
@@ -224,14 +291,14 @@ def void_invoice(
     require_permission(current_user, "void_invoice")
     inv = db.query(Invoice).filter(Invoice.id == invoice_id).first()
     if not inv:
-        raise HTTPException(status_code=404, detail="Invoice not found")
+        raise HTTPException(status_code=404, detail="Payment record not found")
     if inv.voided:
-        raise HTTPException(status_code=400, detail="Invoice is already void")
+        raise HTTPException(status_code=400, detail="This amount is already cancelled")
     if inv.payments:
-        raise HTTPException(status_code=400, detail="Reverse the payments on this invoice first, then void it")
+        raise HTTPException(status_code=400, detail="Reverse the payments first, then cancel the amount")
     inv.voided = True
     inv.void_reason = payload.reason.strip()
-    log_activity(db, today_str(), f"Invoice {inv.invoice_number} voided ({inv.void_reason})", f"/invoices/{inv.id}")
+    log_activity(db, today_str(), f"Amount due for {inv.sales_order.order_number} ({inv.milestone_label}) cancelled: {inv.void_reason}", f"/invoices/{inv.id}")
     db.commit()
     db.refresh(inv)
     return serialize_invoice(db, inv)
@@ -244,23 +311,22 @@ def revise_invoice(
     db: Session = Depends(get_db),
     current_user: AppUser = Depends(get_current_user),
 ):
-    """Change the amount / due date of an invoice that has no payment yet. The change is kept in the activity log."""
+    """Change the amount of an invoice that has no payment yet. The change is kept in the activity log."""
     require_permission(current_user, "manage_invoices")
     inv = db.query(Invoice).filter(Invoice.id == invoice_id).first()
     if not inv:
-        raise HTTPException(status_code=404, detail="Invoice not found")
+        raise HTTPException(status_code=404, detail="Payment record not found")
     if inv.sales_order and not can_access_salesperson(current_user, inv.sales_order.salesperson):
-        raise HTTPException(status_code=403, detail="You can only revise invoices for your own customers")
+        raise HTTPException(status_code=403, detail="You can only revise amounts for your own customers")
     if inv.voided:
-        raise HTTPException(status_code=400, detail="This invoice is void")
+        raise HTTPException(status_code=400, detail="This amount was cancelled")
     if inv.payments:
-        raise HTTPException(status_code=400, detail="This invoice already has payments – reverse them first")
-    old_amt, old_due = float(inv.amount or 0.0), inv.due_date
+        raise HTTPException(status_code=400, detail="Payments were already received – reverse them first")
+    old_amt = float(inv.amount or 0.0)
     inv.amount = r2(payload.amount)
-    inv.due_date = payload.due_date
     log_activity(
         db, today_str(),
-        f"Invoice {inv.invoice_number} revised ({payload.reason.strip()}): ${old_amt:,.2f} → ${inv.amount:,.2f}, due {old_due} → {inv.due_date}",
+        f"Amount due for {inv.sales_order.order_number} ({inv.milestone_label}) revised ({payload.reason.strip()}): ${old_amt:,.2f} → ${inv.amount:,.2f}",
         f"/invoices/{inv.id}",
     )
     db.commit()
@@ -277,8 +343,8 @@ def log_payment_reminder(
     require_permission(current_user, "send_reminder")
     inv = db.query(Invoice).filter(Invoice.id == invoice_id).first()
     if not inv:
-        raise HTTPException(status_code=404, detail="Invoice not found")
-    log_activity(db, today_str(), f"Payment reminder sent for {inv.invoice_number}", f"/invoices/{inv.id}")
+        raise HTTPException(status_code=404, detail="Payment record not found")
+    log_activity(db, today_str(), f"Payment reminder sent for {inv.sales_order.order_number} ({inv.milestone_label})", f"/invoices/{inv.id}")
     db.commit()
     return {"status": "logged", "invoice_number": inv.invoice_number}
 
@@ -298,7 +364,7 @@ def reverse_payment(
     inv = p.invoice
     log_activity(
         db, today_str(),
-        f"Payment {p.receipt_number} (${float(p.amount or 0):,.2f}) on {inv.invoice_number if inv else '–'} reversed: {payload.reason.strip()}",
+        f"Payment {p.receipt_number} (${float(p.amount or 0):,.2f}) on {inv.sales_order.order_number if inv else '–'} reversed: {payload.reason.strip()}",
         f"/invoices/{inv.id}" if inv else None,
     )
     db.delete(p)

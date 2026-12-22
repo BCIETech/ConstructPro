@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models.entities import AppUser, CatalogItem, Customer, MonthlyQuota, MonthlyTeamTarget, Quotation, SalesOrder
+from app.models.entities import AppUser, CatalogItem, Customer, MonthlyQuota, Quotation, SalesOrder
 from app.schemas.sales_phase1 import (
     AppUserOut,
     CatalogItemCreate,
@@ -37,20 +37,22 @@ def effective_quota(db: Session, user: AppUser, month: str) -> float:
     return r2(row.quota if row else (user.monthly_quota or 0.0))
 
 
-def custom_team_target(db: Session, month: str) -> Optional[float]:
-    row = db.query(MonthlyTeamTarget).filter(MonthlyTeamTarget.month == month).first()
-    return r2(row.target) if row and row.target > 0 else None
+def _latest_shown(db: Session) -> str:
+    """Next month, or the furthest month someone has set a target for."""
+    y, m = int(today_str()[:4]), int(today_str()[5:7])
+    nxt = f"{y + 1:04d}-01" if m == 12 else f"{y:04d}-{m + 1:02d}"
+    return max([nxt] + [r.month for r in db.query(MonthlyQuota).all()])
 
 
-def _month_or_400(month: Optional[str]) -> str:
+def _month_or_400(month: Optional[str], allow_future: bool = False) -> str:
     cur = today_str()[:7]
     m = month or cur
     try:
         date.fromisoformat(m + "-01")
     except ValueError:
         raise HTTPException(status_code=400, detail="Month must look like 2026-03")
-    if m > cur:
-        raise HTTPException(status_code=400, detail="Future months are not available")
+    if m > (f"{int(cur[:4]) + 5}-12" if allow_future else cur):  # 5 years ahead catches year typos
+        raise HTTPException(status_code=400, detail="That month is too far in the future")
     return m
 
 
@@ -66,7 +68,7 @@ def update_quotas(
     current_user: AppUser = Depends(get_current_user),
 ):
     require_permission(current_user, "manage_quotas")
-    month = _month_or_400(payload.month)
+    month = _month_or_400(payload.month, allow_future=True)
     is_current = month == today_str()[:7]
     for item in payload.quotas:
         u = db.query(AppUser).filter(AppUser.username == item.username).first()
@@ -79,15 +81,6 @@ def update_quotas(
             db.add(MonthlyQuota(username=u.username, month=month, quota=r2(item.monthly_quota)))
         if is_current:
             u.monthly_quota = r2(item.monthly_quota)  # keeps the default for months with no saved row
-    tt = db.query(MonthlyTeamTarget).filter(MonthlyTeamTarget.month == month).first()
-    if payload.team_target is not None:  # omitted = leave as is; 0 = clear (use the sum of the quotas)
-        if payload.team_target > 0:
-            if tt:
-                tt.target = r2(payload.team_target)
-            else:
-                db.add(MonthlyTeamTarget(month=month, target=r2(payload.team_target)))
-        elif tt:
-            db.delete(tt)
     db.commit()
     return db.query(AppUser).filter(AppUser.is_active == True).order_by(AppUser.id.asc()).all()
 
@@ -100,15 +93,17 @@ def _months_between(first: str, last: str) -> List[str]:
     return out
 
 
-def _range_or_400(db: Session, first: Optional[str], last: Optional[str]) -> List[str]:
+def _range_or_400(db: Session, first: Optional[str], last: Optional[str], allow_future: bool = False) -> List[str]:
     """Whole months from `first` to `last` (default: just `first`). first == "all": from the earliest order/quota month, at most 10 years back."""
-    b = _month_or_400(last or (None if first == "all" else first))
+    if allow_future and last == "latest":
+        last = _latest_shown(db)
+    b = _month_or_400(last or (None if first == "all" else first), allow_future)
     if first == "all":
         starts = [o.order_date[:7] for o in db.query(SalesOrder).all() if o.order_date] + [r.month for r in db.query(MonthlyQuota).all()]
         floor = _months_between("2000-01", b)[-120]  # 120 months ending at b
         a = max(min(starts + [b]), floor)
     else:
-        a = _month_or_400(first)
+        a = _month_or_400(first, allow_future)
     if a > b:
         raise HTTPException(status_code=400, detail="'From' must not be after 'To'")
     months = _months_between(a, b)
@@ -191,17 +186,13 @@ def build_target_summary(db: Session, current_user: AppUser, month: Optional[str
             )
         )
 
-    # a salesperson only sees their own numbers; elsewhere a typed month target replaces that month's sum of quotas
-    customs = {m: None if is_sales_role(current_user) else custom_team_target(db, m) for m in months}
-    custom = customs[month_prefix] if single else None
-    team_target = r2(sum(customs[m] if customs[m] is not None else r2(quota_by_month[m]) for m in months))
+    team_target = r2(sum(r2(quota_by_month[m]) for m in months))
     team_achieved = r2(sum(s.achieved for s in scoreboard))
     team_forecast = r2(sum(s.forecast for s in scoreboard))
     return TargetQuotaSummaryOut(
         month_label=month_label,
         pace_pct=int(round(pace * 100)),
         team_target=team_target,
-        team_target_custom=custom,
         achieved=team_achieved,
         forecast=team_forecast,
         gap=r2(max(0.0, team_target - team_achieved)),
@@ -235,7 +226,7 @@ def get_target_history(
     orders = db.query(SalesOrder).filter(SalesOrder.stage != "Cancelled").all()
 
     if from_month:
-        keys = _range_or_400(db, from_month, to_month)[::-1]
+        keys = _range_or_400(db, from_month, to_month, allow_future=True)[::-1]
     elif year is not None and month is not None:
         keys = [f"{year:04d}-{month:02d}"]
     elif year is not None:
@@ -250,7 +241,8 @@ def get_target_history(
             m -= 1
             if m == 0:
                 y, m = y - 1, 12
-    keys = [k for k in keys if k <= cur]  # no future months
+    latest = _latest_shown(db)
+    keys = [k for k in keys if k <= latest]
 
     users_q = db.query(AppUser).filter(AppUser.role == "Sales", AppUser.is_active == True)
     if is_sales_role(current_user):
@@ -267,11 +259,10 @@ def get_target_history(
             )
             for u in users
         ]
-        custom = None if is_sales_role(current_user) else custom_team_target(db, key)
-        tt, ta = custom if custom is not None else r2(sum(p.quota for p in people)), r2(sum(p.achieved for p in people))
+        tt, ta = r2(sum(p.quota for p in people)), r2(sum(p.achieved for p in people))
         out.append(TargetHistoryMonth(
             month=key, month_label=date(int(key[:4]), int(key[5:]), 1).strftime("%B %Y"), is_current=key == cur,
-            team_target=tt, team_target_custom=custom, achieved=ta, pct=int(round(ta / tt * 100)) if tt > 0 else 0, people=people,
+            team_target=tt, achieved=ta, pct=int(round(ta / tt * 100)) if tt > 0 else 0, people=people,
         ))
     return out
 

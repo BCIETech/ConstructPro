@@ -1,12 +1,14 @@
-"""Phase 1 Customers API with automatic payment rating and salesperson scoping."""
+"""Phase 1 Customers API with salesperson scoping."""
 
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models.entities import AppUser, Customer, CustomerActivity, Invoice, PaymentTerm, Quotation
+from app.models.entities import AppUser, Customer, CustomerActivity, CustomerContact, Invoice, Quotation
 from app.schemas.sales_phase1 import (
+    ContactIn,
+    ContactOut,
     CustomerPhase1Create,
     CustomerPhase1Out,
     CustomerActivityIn,
@@ -24,9 +26,12 @@ from app.services.sales_workflow_service import (
     is_sales_role,
     live_invoices,
     log_activity,
+    main_contact,
     quotation_effective_status,
     require_permission,
     so_effective_status,
+    sync_customer_from_main,
+    sync_main_contact,
     today_str,
 )
 
@@ -37,9 +42,8 @@ def _digits(phone: Optional[str]) -> str:
     return "".join(ch for ch in (phone or "") if ch.isdigit())
 
 
-def serialize_customer(c: Customer, term_map: dict) -> CustomerPhase1Out:
+def serialize_customer(c: Customer) -> CustomerPhase1Out:
     stats = compute_customer_stats(c)
-    term_name = term_map.get(c.default_payment_term_id) if c.default_payment_term_id else None
     return CustomerPhase1Out(
         id=c.id,
         name=c.name,
@@ -50,19 +54,17 @@ def serialize_customer(c: Customer, term_map: dict) -> CustomerPhase1Out:
         province=c.province or "Phnom Penh",
         customer_type=c.customer_type or "Retail",
         lead_source=c.lead_source or "Facebook",
-        default_payment_term_id=c.default_payment_term_id,
-        default_payment_term_name=term_name,
         credit_limit=float(c.credit_limit or 0.0),
         salesperson=c.salesperson,
         notes=c.notes,
         stats=CustomerStatsOut(**stats),
+        contacts=sorted((ContactOut.model_validate(x) for x in c.contacts), key=lambda x: not x.is_main),
     )
 
 
 @router.get("/", response_model=List[CustomerPhase1Out])
 def list_customers(
     salesperson: Optional[str] = None,
-    rating: Optional[str] = None,
     search: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: AppUser = Depends(get_current_user),
@@ -74,13 +76,10 @@ def list_customers(
         query = query.filter(Customer.salesperson == salesperson)
 
     customers = query.order_by(Customer.id.desc()).all()
-    term_map = {t.id: t.name_en for t in db.query(PaymentTerm).all()}
     result = []
     q_low = (search or "").strip().lower()
     for c in customers:
-        item = serialize_customer(c, term_map)
-        if rating and item.stats.rating != rating:
-            continue
+        item = serialize_customer(c)
         if q_low:
             haystack = f"{c.name} {c.company or ''} {c.phone or ''} {c.province or ''}".lower()
             if q_low not in haystack:
@@ -97,6 +96,9 @@ def create_customer(
     current_user: AppUser = Depends(get_current_user),
 ):
     require_permission(current_user, "manage_customers")
+    if not payload.company.strip():
+        raise HTTPException(status_code=400, detail="Company is required")
+    _require_new_company(db, payload.company)
     new_digits = _digits(payload.phone)
     if not allow_duplicate and len(new_digits) >= 6:
         for ex in db.query(Customer).all():
@@ -109,12 +111,6 @@ def create_customer(
                         "existing": {"id": ex.id, "name": ex.name, "company": ex.company, "salesperson": ex.salesperson},
                     },
                 )
-    default_term = None
-    if payload.default_payment_term_id:
-        default_term = db.query(PaymentTerm).filter(PaymentTerm.id == payload.default_payment_term_id).first()
-    if not default_term:
-        default_term = db.query(PaymentTerm).filter(PaymentTerm.is_default == True).first() or db.query(PaymentTerm).first()
-
     sp = payload.salesperson
     if sp and not db.query(AppUser).filter(AppUser.username == sp, AppUser.role == "Sales", AppUser.is_active == True).first():
         raise HTTPException(status_code=400, detail="Salesperson must be an active Sales user")
@@ -126,25 +122,121 @@ def create_customer(
 
     c = Customer(
         name=payload.name.strip(),
-        company=(payload.company or "").strip() or None,
+        company=payload.company.strip(),
         phone=payload.phone.strip(),
         email=(payload.email or "").strip() or None,
         address=(payload.address or "").strip() or None,
         province=(payload.province or "Phnom Penh").strip(),
         customer_type=payload.customer_type or "Retail",
         lead_source=payload.lead_source or "Facebook",
-        default_payment_term_id=default_term.id if default_term else None,
         credit_limit=max(0.0, float(payload.credit_limit or 0.0)),
         salesperson=sp,
         notes=payload.notes,
     )
+    c.contacts = [_new_contact(x) for x in payload.contacts]
+    c.contacts.insert(0, CustomerContact(
+        name=c.name, position=(payload.contact_position or "").strip() or None, phone=c.phone, email=c.email, is_main=True))
     db.add(c)
     db.flush()
     log_activity(db, today_str(), f"Customer {c.name} created", f"/customers/{c.id}")
     db.commit()
     db.refresh(c)
-    term_map = {t.id: t.name_en for t in db.query(PaymentTerm).all()}
-    return serialize_customer(c, term_map)
+    return serialize_customer(c)
+
+
+def _require_new_company(db: Session, company: str, own_id: int = 0) -> None:
+    """One record per company; more people go into its contacts."""
+    wanted = company.strip().casefold()
+    for other_id, name in db.query(Customer.id, Customer.company).all():
+        if other_id != own_id and (name or "").strip().casefold() == wanted:
+            raise HTTPException(status_code=400, detail=f"{name.strip()} is already a customer. Open it and add the person as a contact.")
+
+
+def _contact_fields(payload: ContactIn) -> dict:
+    return {"name": payload.name, **{k: (getattr(payload, k) or "").strip() or None for k in ("position", "phone", "email")}}
+
+
+def _new_contact(payload: ContactIn) -> CustomerContact:
+    return CustomerContact(**_contact_fields(payload), is_main=False)
+
+
+def _editable_customer(db: Session, customer_id: int, user: AppUser) -> Customer:
+    require_permission(user, "manage_customers")
+    c = db.query(Customer).filter(Customer.id == customer_id).first()
+    if not c:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    if not can_access_salesperson(user, c.salesperson):
+        raise HTTPException(status_code=403, detail="You can only edit your own customers")
+    if not main_contact(c):
+        sync_main_contact(c)
+    return c
+
+
+def _contact_of(c: Customer, contact_id: int) -> CustomerContact:
+    contact = next((x for x in c.contacts if x.id == contact_id), None)
+    if not contact:
+        raise HTTPException(status_code=404, detail="Contact not found")
+    return contact
+
+
+def _make_main(c: Customer, contact: CustomerContact) -> None:
+    for x in c.contacts:
+        x.is_main = x is contact
+
+
+@router.post("/{customer_id}/contacts", response_model=ContactOut, status_code=status.HTTP_201_CREATED)
+def add_contact(
+    customer_id: int,
+    payload: ContactIn,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    c = _editable_customer(db, customer_id, current_user)
+    previous = main_contact(c)
+    contact = _new_contact(payload)
+    c.contacts.append(contact)
+    if payload.is_main:
+        _make_main(c, contact)
+        sync_customer_from_main(c, contact, previous.name, same_person=False)
+    db.commit()
+    return contact
+
+
+@router.put("/{customer_id}/contacts/{contact_id}", response_model=ContactOut)
+def update_contact(
+    customer_id: int,
+    contact_id: int,
+    payload: ContactIn,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    c = _editable_customer(db, customer_id, current_user)
+    contact = _contact_of(c, contact_id)
+    previous, was_main = main_contact(c), contact.is_main
+    previous_name = previous.name
+    for k, v in _contact_fields(payload).items():
+        setattr(contact, k, v)
+    # "is_main: false" on the main contact is ignored: pick another main instead, so there is always exactly one
+    if payload.is_main or was_main:
+        _make_main(c, contact)
+        sync_customer_from_main(c, contact, previous_name, same_person=was_main)
+    db.commit()
+    return contact
+
+
+@router.delete("/{customer_id}/contacts/{contact_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_contact(
+    customer_id: int,
+    contact_id: int,
+    db: Session = Depends(get_db),
+    current_user: AppUser = Depends(get_current_user),
+):
+    c = _editable_customer(db, customer_id, current_user)
+    contact = _contact_of(c, contact_id)
+    if contact.is_main:
+        raise HTTPException(status_code=400, detail="Make another contact the main one first")
+    c.contacts.remove(contact)  # documents keep their own snapshot
+    db.commit()
 
 
 @router.get("/follow-ups")
@@ -267,7 +359,7 @@ def customer_statement(
     db: Session = Depends(get_db),
     current_user: AppUser = Depends(get_current_user),
 ):
-    """What the customer owes: open invoices with aging buckets, plus recent payments."""
+    """What the customer still has to pay, plus recent payments."""
     require_permission(current_user, "view_prices")
     c = db.query(Customer).filter(Customer.id == customer_id).first()
     if not c:
@@ -275,30 +367,23 @@ def customer_statement(
     if not can_access_salesperson(current_user, c.salesperson):
         raise HTTPException(status_code=403, detail="You can only view your own customers")
     today = today_str()
-    buckets = {"current": 0.0, "d1_30": 0.0, "d31_60": 0.0, "d61_plus": 0.0}
     open_invs = []
-    for i in sorted(live_invoices(c.invoices), key=lambda x: x.due_date):
+    for i in sorted(live_invoices(c.invoices), key=lambda x: x.id):
         bal = invoice_balance(i)
         if bal <= 0.005:
             continue
-        late = diff_days(today, i.due_date)
-        key = "current" if late <= 0 else "d1_30" if late <= 30 else "d31_60" if late <= 60 else "d61_plus"
-        buckets[key] = round(buckets[key] + bal, 2)
         so = i.sales_order
         open_invs.append({
             "id": i.id, "invoice_number": i.invoice_number, "order_number": so.order_number if so else "–",
             "customer_po_number": so.customer_po_number if so else None, "milestone_label": i.milestone_label,
-            "issue_date": i.issue_date, "due_date": i.due_date, "amount": i.amount, "balance": bal,
-            "days_overdue": max(0, late), "status": invoice_status(i, today),
+            "issue_date": i.issue_date, "amount": i.amount, "balance": bal,
+            "status": invoice_status(i),
         })
     pays = sorted(c.payments, key=lambda p: (p.payment_date, p.id), reverse=True)[:15]
-    stats = compute_customer_stats(c)
     return {
         "as_of": today,
         "customer": {"id": c.id, "name": c.name, "company": c.company, "phone": c.phone, "address": c.address, "credit_limit": float(c.credit_limit or 0.0)},
-        "rating": stats["rating"],
-        "total_outstanding": round(sum(buckets.values()), 2),
-        "buckets": buckets,
+        "total_outstanding": round(sum(i["balance"] for i in open_invs), 2),
         "open_invoices": open_invs,
         "recent_payments": [
             {"receipt_number": p.receipt_number, "payment_date": p.payment_date, "amount": p.amount, "method": p.method,
@@ -320,16 +405,15 @@ def get_customer_detail(
     if not can_access_salesperson(current_user, c.salesperson):
         raise HTTPException(status_code=403, detail="You can only view your own customers")
 
-    term_map = {t.id: t.name_en for t in db.query(PaymentTerm).all()}
-    base = serialize_customer(c, term_map).model_dump()
+    base = serialize_customer(c).model_dump()
 
     base["invoices"] = [
         {
             "id": i.id,
             "invoice_number": i.invoice_number,
+            "sales_order_number": i.sales_order.order_number if i.sales_order else "–",
             "issue_date": i.issue_date,
             "milestone_label": i.milestone_label,
-            "due_date": i.due_date,
             "amount": i.amount,
             "balance": invoice_balance(i),
             "status": invoice_status(i),
@@ -377,9 +461,14 @@ def update_customer(
     data = payload.model_dump(exclude_unset=True)
     if is_sales_role(current_user) and "salesperson" in data:
         del data["salesperson"]
+    if "company" in data and not (data["company"] or "").strip():
+        raise HTTPException(status_code=400, detail="Company is required")
+    if "company" in data and data["company"].strip().casefold() != (c.company or "").strip().casefold():
+        _require_new_company(db, data["company"], c.id)
+    old_name = c.name
     for k, v in data.items():
         setattr(c, k, v)
+    sync_main_contact(c, data, old_name)
     db.commit()
     db.refresh(c)
-    term_map = {t.id: t.name_en for t in db.query(PaymentTerm).all()}
-    return serialize_customer(c, term_map)
+    return serialize_customer(c)
