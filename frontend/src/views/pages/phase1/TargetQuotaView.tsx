@@ -38,10 +38,12 @@ const statusFor = (month: string, target: number, achieved: number, cur: string,
 
 const BreakdownTable: React.FC<{
   heading: string;
-  rows: Array<{ key: string; label: string; month: string; target: number; achieved: number }>;
+  rows: Array<{ key: string; username: string; label: string; month: string; target: number; achieved: number }>;
   cur: string;
   pacePct: number;
-}> = ({ heading, rows, cur, pacePct }) => (
+  /** Given: this month and upcoming months get an edit button. */
+  onEdit?: (row: { username: string; label: string; month: string; target: number }) => void;
+}> = ({ heading, rows, cur, pacePct, onEdit }) => (
   <div style={{ overflowX: 'auto' }}>
     <table className="erp-table">
       <thead>
@@ -51,10 +53,11 @@ const BreakdownTable: React.FC<{
           <th style={{ textAlign: 'right' }}>Achieved</th>
           <th style={{ minWidth: '170px' }}>% of target</th>
           <th>Status</th>
+          {onEdit && <th />}
         </tr>
       </thead>
       <tbody>
-        {rows.length === 0 && <tr><td colSpan={5} style={muted}>Nothing to show</td></tr>}
+        {rows.length === 0 && <tr><td colSpan={onEdit ? 6 : 5} style={muted}>Nothing to show</td></tr>}
         {rows.map(r => {
           const status = statusFor(r.month, r.target, r.achieved, cur, pacePct);
           return (
@@ -67,6 +70,15 @@ const BreakdownTable: React.FC<{
                 <TargetBar value={r.achieved} max={r.target} pacePct={r.month === cur ? pacePct : r.month < cur ? 100 : 0} />
               </td>
               <td>{status ? <StatusBadge status={status} /> : '–'}</td>
+              {onEdit && (
+                <td>
+                  {r.month >= cur && (
+                    <button type="button" className="erp-btn-icon" aria-label="Edit target" title="Edit target" onClick={() => onEdit(r)}>
+                      <Pencil size={15} />
+                    </button>
+                  )}
+                </td>
+              )}
             </tr>
           );
         })}
@@ -165,6 +177,7 @@ export const TargetQuotaView: React.FC = () => {
         quotas: [{ username: edit.username, monthly_quota: value }],
       });
       setEdit(null);
+      if (openUser) setOpenUser({ ...openUser }); // reload that person's months
       notify.success(edit.create ? 'Target saved.' : `${edit.title} saved.`);
       await Promise.all([load(), loadHistory()]);
     } catch (e: any) {
@@ -205,6 +218,9 @@ export const TargetQuotaView: React.FC = () => {
         </AppSelect>
         </div>
   );
+
+  const editRow = (r: { username: string; month: string; target: number }, title: string) =>
+    setEdit({ title: `Target – ${title}`, label: 'Target amount', username: r.username, month: r.month, value: String(r.target) });
 
   const people = summary.scoreboard.filter(r => r.full_name.toLowerCase().includes(search.trim().toLowerCase()));
 
@@ -372,7 +388,8 @@ export const TargetQuotaView: React.FC = () => {
               heading="Salesperson"
               cur={cur}
               pacePct={curSummary.pace_pct}
-              rows={monthRow.people.map(p => ({ key: p.username, label: p.full_name, month: monthRow.month, target: p.quota, achieved: p.achieved }))}
+              onEdit={canEdit ? r => editRow(r, `${r.label}, ${monthRow.month_label}`) : undefined}
+              rows={monthRow.people.map(p => ({ key: p.username, username: p.username, label: p.full_name, month: monthRow.month, target: p.quota, achieved: p.achieved }))}
             />
           </div>
         </Modal>
@@ -388,8 +405,9 @@ export const TargetQuotaView: React.FC = () => {
                 heading="Month"
                 cur={cur}
                 pacePct={curSummary.pace_pct}
+                onEdit={canEdit ? r => editRow(r, `${openUser.full_name}, ${r.label}`) : undefined}
                 rows={userHistory.flatMap(h => h.people.filter(p => p.username === openUser.username)
-                  .map(p => ({ key: h.month, label: h.month_label, month: h.month, target: p.quota, achieved: p.achieved })))}
+                  .map(p => ({ key: h.month, username: p.username, label: h.month_label, month: h.month, target: p.quota, achieved: p.achieved })))}
               />
             )}
           </div>
