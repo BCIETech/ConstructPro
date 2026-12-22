@@ -216,7 +216,6 @@ export const Phase1DashboardView: React.FC = () => {
   }
 
   const { kpis, target_summary } = data;
-  const maxAging = Math.max(1, ...data.aging.map(a => a.amount));
 
   const periodBar = (
     <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '16px', flexShrink: 0 }}>
@@ -449,116 +448,62 @@ export const Phase1DashboardView: React.FC = () => {
         </div>
       )}
 
-      {/* Invoices due & Aging + Ratings */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1fr)', gap: '16px', marginTop: '16px' }}>
-        <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden' }}>
-          <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--erp-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontWeight: 700 }}>Invoices due &amp; overdue</span>
-            <Link to="/invoices" style={{ fontSize: '13px', color: 'var(--erp-primary)' }}>
-              View all
-            </Link>
-          </div>
-          <div style={{ overflowX: 'auto' }}>
-            <table className="erp-table">
-              <thead>
+      {/* Invoices due & overdue */}
+      <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden', marginTop: '16px' }}>
+        <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--erp-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{ fontWeight: 700 }}>Invoices due &amp; overdue</span>
+          <Link to="/invoices" style={{ fontSize: '13px', color: 'var(--erp-primary)' }}>
+            View all
+          </Link>
+        </div>
+        <div style={{ overflowX: 'auto' }}>
+          <table className="erp-table">
+            <thead>
+              <tr>
+                <th>Invoice</th>
+                <th>Customer</th>
+                <th>Due</th>
+                <th style={{ textAlign: 'right' }}>Balance</th>
+                <th>Status</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {data.due_invoices.length === 0 ? (
                 <tr>
-                  <th>Invoice</th>
-                  <th>Customer</th>
-                  <th>Due</th>
-                  <th style={{ textAlign: 'right' }}>Balance</th>
-                  <th>Status</th>
-                  <th />
+                  <td colSpan={6} style={{ textAlign: 'center', padding: '24px', color: 'var(--erp-text-muted)' }}>
+                    All invoices are paid
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {data.due_invoices.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} style={{ textAlign: 'center', padding: '24px', color: 'var(--erp-text-muted)' }}>
-                      All invoices are paid
+              ) : (
+                data.due_invoices.map(i => (
+                  <tr key={i.id}>
+                    <td>
+                      <Link to={`/invoices/${i.id}`} style={{ color: 'var(--erp-primary)', fontFamily: 'var(--erp-mono-font)', fontWeight: 600 }}>
+                        {i.invoice_number}
+                      </Link>
+                    </td>
+                    <td>
+                      {i.customer_name} <PaymentRatingBadge rating={i.customer_rating} />
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <div>{fmtDate(i.due_date)}</div>
+                      {i.days_overdue > 0 && <div style={{ fontSize: '12px', color: '#dc2626' }}>{i.days_overdue} days late</div>}
+                    </td>
+                    <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtMoney(i.balance)}</td>
+                    <td>
+                      <StatusBadge status={i.status} />
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      <button type="button" className="erp-btn" style={{ padding: '4px 8px', fontSize: '12px' }} onClick={() => navigate({ to: `/invoices/${i.id}` })}>
+                        <Bell size={13} /> Open
+                      </button>
                     </td>
                   </tr>
-                ) : (
-                  data.due_invoices.map(i => (
-                    <tr key={i.id}>
-                      <td>
-                        <Link to={`/invoices/${i.id}`} style={{ color: 'var(--erp-primary)', fontFamily: 'var(--erp-mono-font)', fontWeight: 600 }}>
-                          {i.invoice_number}
-                        </Link>
-                      </td>
-                      <td>
-                        {i.customer_name} <PaymentRatingBadge rating={i.customer_rating} />
-                      </td>
-                      <td style={{ whiteSpace: 'nowrap' }}>
-                        <div>{fmtDate(i.due_date)}</div>
-                        {i.days_overdue > 0 && <div style={{ fontSize: '12px', color: '#dc2626' }}>{i.days_overdue} days late</div>}
-                      </td>
-                      <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtMoney(i.balance)}</td>
-                      <td>
-                        <StatusBadge status={i.status} />
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <button type="button" className="erp-btn" style={{ padding: '4px 8px', fontSize: '12px' }} onClick={() => navigate({ to: `/invoices/${i.id}` })}>
-                          <Bell size={13} /> Open
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', padding: '16px' }}>
-          <div style={{ fontWeight: 700, marginBottom: '12px' }}>Receivables aging</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {data.aging.map(b => (
-              <div key={b.label} style={{ display: 'grid', gridTemplateColumns: '100px 1fr 90px', gap: '8px', alignItems: 'center', fontSize: '13px' }}>
-                <span>{b.label}</span>
-                <div style={{ height: '8px', borderRadius: '6px', backgroundColor: '#eef2f7', overflow: 'hidden' }}>
-                  <div style={{ height: '100%', width: `${(b.amount / maxAging) * 100}%`, backgroundColor: b.color, borderRadius: '6px' }} />
-                </div>
-                <b style={{ textAlign: 'right' }}>{fmtMoney(b.amount)}</b>
-              </div>
-            ))}
-          </div>
-
-          <div style={{ fontWeight: 700, marginTop: '20px', marginBottom: '10px' }}>Customer payment rating</div>
-          <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
-            {(['A', 'B', 'C', 'D', 'New'] as const).map(g => (
-              <div key={g} style={{ textAlign: 'center' }}>
-                <PaymentRatingBadge rating={g} />
-                <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-                  {data.rating_counts[g] || 0} cust.
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {data.watch_list.length > 0 && (
-            <div
-              style={{
-                marginTop: '14px',
-                padding: '10px 12px',
-                borderRadius: '10px',
-                backgroundColor: '#fef2f2',
-                border: '1px solid #fecaca',
-                color: '#991b1b',
-                fontSize: '13px',
-              }}
-            >
-              <b>Watch list:</b>{' '}
-              {data.watch_list.map((w, idx) => (
-                <React.Fragment key={w.id}>
-                  {idx > 0 && ', '}
-                  <Link to={`/customers/${w.id}`} style={{ color: '#991b1b', fontWeight: 600 }}>
-                    {w.name}
-                  </Link>{' '}
-                  ({w.rating}, {fmtMoney(w.overdue)} overdue)
-                </React.Fragment>
-              ))}
-            </div>
-          )}
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 
