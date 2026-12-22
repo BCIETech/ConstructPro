@@ -76,7 +76,7 @@ export const CustomerDetailView: React.FC = () => {
   const creditPct = customer.credit_limit > 0 ? Math.min(100, Math.round((s.outstanding / customer.credit_limit) * 100)) : 0;
 
   return (
-    <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
+    <div className="erp-content" style={{ display: 'block', padding: '20px 24px 36px', overflowY: 'auto', flex: 1 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(0, 2fr)', gap: '16px' }}>
         {/* Rating card */}
         <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', padding: '16px' }}>

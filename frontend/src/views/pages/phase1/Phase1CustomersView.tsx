@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Plus, Search } from 'lucide-react';
+import { Plus, Search, RotateCcw } from 'lucide-react';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
 import { PaymentRatingBadge } from '../../components/PaymentRatingBadge';
@@ -21,7 +21,14 @@ export const Phase1CustomersView: React.FC = () => {
   const [terms, setTerms] = useState<PaymentTerm[]>([]);
   const [search, setSearch] = useState('');
   const [ratingFilter, setRatingFilter] = useState('');
+  const [customerFilter, setCustomerFilter] = useState('');
+  const [phoneFilter, setPhoneFilter] = useState('');
   const [salespersonFilter, setSalespersonFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
+  const [salesAmtFilter, setSalesAmtFilter] = useState('');
+  const [outstandingFilter, setOutstandingFilter] = useState('');
+  const [overdueFilter, setOverdueFilter] = useState('');
   const [loading, setLoading] = useState(true);
 
   // Modal state
@@ -114,102 +121,95 @@ export const Phase1CustomersView: React.FC = () => {
     }
   };
 
+  const hasFilters = Boolean(
+    search ||
+      ratingFilter ||
+      customerFilter ||
+      phoneFilter ||
+      salespersonFilter ||
+      typeFilter ||
+      sourceFilter ||
+      salesAmtFilter ||
+      outstandingFilter ||
+      overdueFilter
+  );
+
+  const clearFilters = () => {
+    setSearch('');
+    setRatingFilter('');
+    setCustomerFilter('');
+    setPhoneFilter('');
+    setSalespersonFilter('');
+    setTypeFilter('');
+    setSourceFilter('');
+    setSalesAmtFilter('');
+    setOutstandingFilter('');
+    setOverdueFilter('');
+  };
+
   const filtered = customers.filter(c => {
-    if (salespersonFilter && c.salesperson !== salespersonFilter) return false;
     if (ratingFilter && c.stats.rating !== ratingFilter) return false;
+    if (customerFilter.trim()) {
+      const q = customerFilter.trim().toLowerCase();
+      if (!`${c.name} ${c.company || ''}`.toLowerCase().includes(q)) return false;
+    }
+    if (phoneFilter.trim()) {
+      if (!(c.phone || '').toLowerCase().includes(phoneFilter.trim().toLowerCase())) return false;
+    }
+    if (salespersonFilter && c.salesperson !== salespersonFilter) return false;
+    if (typeFilter && (c.customer_type || 'Retail') !== typeFilter) return false;
+    if (sourceFilter && (c.lead_source || '') !== sourceFilter) return false;
+    if (salesAmtFilter === 'has' && !(c.stats.total_sales > 0)) return false;
+    if (salesAmtFilter === 'zero' && c.stats.total_sales > 0) return false;
+    if (outstandingFilter === 'has' && !(c.stats.outstanding > 0)) return false;
+    if (outstandingFilter === 'zero' && c.stats.outstanding > 0) return false;
+    if (overdueFilter === 'has' && !(c.stats.overdue > 0)) return false;
+    if (overdueFilter === 'zero' && c.stats.overdue > 0) return false;
     if (search.trim()) {
       const q = search.trim().toLowerCase();
-      const hay = `${c.name} ${c.company || ''} ${c.phone || ''} ${c.province || ''}`.toLowerCase();
+      const hay = `${c.name} ${c.company || ''} ${c.phone || ''} ${c.province || ''} ${c.salesperson || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
 
+  const colInputStyle: React.CSSProperties = {
+    height: '32px',
+    fontSize: '12px',
+    padding: '4px 8px',
+    width: '100%',
+  };
+
   return (
-    <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
-      {can('manage_customers') && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '16px' }}>
-          <button type="button" className="erp-btn erp-btn-primary" onClick={openNew}>
-            <Plus size={15} /> New Customer
-          </button>
-        </div>
-      )}
-
-      {/* Salesperson summary cards */}
-      {role !== 'Sales' && salesUsers.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', marginBottom: '16px' }}>
-          {salesUsers.map(u => {
-            const list = customers.filter(c => c.salesperson === u.username);
-            const unpaid = list.reduce((s, c) => s + c.stats.outstanding, 0);
-            const selected = salespersonFilter === u.username;
-            return (
-              <button
-                key={u.username}
-                type="button"
-                onClick={() => setSalespersonFilter(selected ? '' : u.username)}
-                style={{
-                  textAlign: 'left',
-                  backgroundColor: 'var(--erp-surface)',
-                  border: `1px solid ${selected ? 'var(--erp-primary)' : 'var(--erp-border)'}`,
-                  borderRadius: 'var(--erp-radius-card)',
-                  padding: '14px 16px',
-                  cursor: 'pointer',
-                }}
-              >
-                <div style={{ fontSize: '13px', color: 'var(--erp-text-muted)' }}>{u.full_name}</div>
-                <div style={{ fontSize: '20px', fontWeight: 700, marginTop: '4px', color: 'var(--erp-text-main)' }}>
-                  {list.length} customers
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)', marginTop: '4px' }}>
-                  Unpaid {fmtMoney(unpaid)}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
+    <div className="erp-content" style={{ display: 'block', padding: '20px 24px 36px', overflowY: 'auto', flex: 1 }}>
       {/* Table Card */}
       <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden' }}>
-        <div style={{ display: 'flex', gap: '10px', padding: '12px', borderBottom: '1px solid var(--erp-border)', flexWrap: 'wrap' }}>
-          <div style={{ position: 'relative', flex: 1, minWidth: '200px', maxWidth: '360px' }}>
-            <Search size={15} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--erp-text-light)' }} />
-            <Input
-              className="erp-input"
-              style={{ paddingLeft: '32px' }}
-              placeholder="Search customer..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '12px', borderBottom: '1px solid var(--erp-border)', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '220px', flexWrap: 'wrap' }}>
+            <div style={{ position: 'relative', flex: 1, minWidth: '200px', maxWidth: '340px' }}>
+              <Search size={15} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--erp-text-light)' }} />
+              <Input
+                className="erp-input"
+                style={{ paddingLeft: '32px' }}
+                placeholder="Search customer, phone, or salesperson..."
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
+            </div>
+            <span style={{ fontSize: '12.5px', color: 'var(--erp-text-muted)' }}>
+              {filtered.length} of {customers.length} customers
+            </span>
+            {hasFilters && (
+              <button type="button" className="erp-btn" style={{ padding: '6px 10px', fontSize: '12px' }} onClick={clearFilters}>
+                <RotateCcw size={13} /> Clear filters
+              </button>
+            )}
           </div>
-          {role !== 'Sales' && salesUsers.length > 0 && (
-            <AppSelect
-              className="erp-input"
-              style={{ maxWidth: '200px' }}
-              value={salespersonFilter}
-              onChange={e => setSalespersonFilter(e.target.value)}
-            >
-              <option value="">All salespeople</option>
-              {salesUsers.map(u => (
-                <option key={u.username} value={u.username}>
-                  {u.full_name}
-                </option>
-              ))}
-            </AppSelect>
+          {can('manage_customers') && (
+            <button type="button" className="erp-btn erp-btn-primary" onClick={openNew}>
+              <Plus size={15} /> New Customer
+            </button>
           )}
-          <AppSelect
-            className="erp-input"
-            style={{ maxWidth: '200px' }}
-            value={ratingFilter}
-            onChange={e => setRatingFilter(e.target.value)}
-          >
-            <option value="">All payment ratings</option>
-            {['A', 'B', 'C', 'D', 'New'].map(r => (
-              <option key={r} value={r}>
-                Rating {r}
-              </option>
-            ))}
-          </AppSelect>
         </div>
 
         <div style={{ overflowX: 'auto' }}>
@@ -225,6 +225,90 @@ export const Phase1CustomersView: React.FC = () => {
                 <th style={{ textAlign: 'right' }}>Total sales</th>
                 <th style={{ textAlign: 'right' }}>Outstanding</th>
                 <th style={{ textAlign: 'right' }}>Overdue</th>
+              </tr>
+              <tr style={{ backgroundColor: '#f8fafc' }}>
+                <th style={{ padding: '6px 8px', minWidth: '88px' }}>
+                  <AppSelect className="erp-input" style={colInputStyle} value={ratingFilter} onChange={e => setRatingFilter(e.target.value)}>
+                    <option value="">All</option>
+                    {['A', 'B', 'C', 'D', 'New'].map(r => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </AppSelect>
+                </th>
+                <th style={{ padding: '6px 8px', minWidth: '170px' }}>
+                  <Input
+                    className="erp-input"
+                    style={colInputStyle}
+                    placeholder="Filter name"
+                    value={customerFilter}
+                    onChange={e => setCustomerFilter(e.target.value)}
+                  />
+                </th>
+                <th style={{ padding: '6px 8px', minWidth: '125px' }}>
+                  <Input
+                    className="erp-input"
+                    style={colInputStyle}
+                    placeholder="Filter phone"
+                    value={phoneFilter}
+                    onChange={e => setPhoneFilter(e.target.value)}
+                  />
+                </th>
+                <th style={{ padding: '6px 8px', minWidth: '140px' }}>
+                  {role !== 'Sales' ? (
+                    <AppSelect className="erp-input" style={colInputStyle} value={salespersonFilter} onChange={e => setSalespersonFilter(e.target.value)}>
+                      <option value="">All</option>
+                      {salesUsers.map(u => (
+                        <option key={u.username} value={u.username}>
+                          {u.full_name}
+                        </option>
+                      ))}
+                    </AppSelect>
+                  ) : (
+                    <span style={{ fontSize: '12px', color: 'var(--erp-text-muted)', fontWeight: 400 }}>My accounts</span>
+                  )}
+                </th>
+                <th style={{ padding: '6px 8px', minWidth: '115px' }}>
+                  <AppSelect className="erp-input" style={colInputStyle} value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
+                    <option value="">All</option>
+                    <option value="Retail">Retail</option>
+                    <option value="Business">Business</option>
+                    <option value="Contractor">Contractor</option>
+                  </AppSelect>
+                </th>
+                <th style={{ padding: '6px 8px', minWidth: '115px' }}>
+                  <AppSelect className="erp-input" style={colInputStyle} value={sourceFilter} onChange={e => setSourceFilter(e.target.value)}>
+                    <option value="">All</option>
+                    <option value="Facebook">Facebook</option>
+                    <option value="Telegram">Telegram</option>
+                    <option value="Walk-in">Walk-in</option>
+                    <option value="Referral">Referral</option>
+                    <option value="Sales visit">Sales visit</option>
+                    <option value="TikTok">TikTok</option>
+                  </AppSelect>
+                </th>
+                <th style={{ padding: '6px 8px', minWidth: '115px' }}>
+                  <AppSelect className="erp-input" style={colInputStyle} value={salesAmtFilter} onChange={e => setSalesAmtFilter(e.target.value)}>
+                    <option value="">All</option>
+                    <option value="has">&gt; $0</option>
+                    <option value="zero">$0</option>
+                  </AppSelect>
+                </th>
+                <th style={{ padding: '6px 8px', minWidth: '115px' }}>
+                  <AppSelect className="erp-input" style={colInputStyle} value={outstandingFilter} onChange={e => setOutstandingFilter(e.target.value)}>
+                    <option value="">All</option>
+                    <option value="has">Unpaid</option>
+                    <option value="zero">Cleared</option>
+                  </AppSelect>
+                </th>
+                <th style={{ padding: '6px 8px', minWidth: '115px' }}>
+                  <AppSelect className="erp-input" style={colInputStyle} value={overdueFilter} onChange={e => setOverdueFilter(e.target.value)}>
+                    <option value="">All</option>
+                    <option value="has">Overdue</option>
+                    <option value="zero">None</option>
+                  </AppSelect>
+                </th>
               </tr>
             </thead>
             <tbody>

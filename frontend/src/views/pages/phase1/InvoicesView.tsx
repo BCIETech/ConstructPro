@@ -51,7 +51,7 @@ export const InvoicesView: React.FC = () => {
   };
 
   return (
-    <div className="erp-content" style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
+    <div className="erp-content" style={{ display: 'block', padding: '20px 24px 36px', overflowY: 'auto', flex: 1 }}>
       {can('export_invoices') && (
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '16px' }}>
           <button type="button" className="erp-btn" onClick={handleExport}>
