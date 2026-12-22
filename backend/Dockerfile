@@ -39,5 +39,5 @@ COPY --from=builder /app /app
 
 EXPOSE 8000
 
-# Run with uvicorn in production mode (no auto-reload, multiple workers)
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+# One worker only: the Telegram poller runs inside the app, and two would compete for /start
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

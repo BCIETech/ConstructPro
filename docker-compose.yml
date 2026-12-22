@@ -26,6 +26,9 @@ services:
     restart: always
     environment:
       - PORT=8000
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_JOIN_CODE=${TELEGRAM_JOIN_CODE:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
       - DATABASE_URL=postgresql://${POSTGRES_USER:-constructpro}:${POSTGRES_PASSWORD:-constructpro_dev}@db:5432/${POSTGRES_DB:-constructpro}
       - CORS_ORIGINS=["http://localhost","http://localhost:${FRONTEND_PORT:-8080}","http://127.0.0.1","http://127.0.0.1:${FRONTEND_PORT:-8080}"]
     ports:
