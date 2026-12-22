@@ -1,6 +1,6 @@
-import { notify } from '../../../lib/notify';
+import { notify, useErrorToast } from '../../../lib/notify';
 import React, { useEffect, useState, useCallback } from 'react';
-import { Pencil, Search } from 'lucide-react';
+import { Pencil, Plus, Search } from 'lucide-react';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -11,19 +11,88 @@ import { Input } from '@/components/ui/input';
 import { FormDialog, FormField } from '../../components/FormDialog';
 import { AppSelect } from '@/components/ui/app-select';
 import { DatePicker } from '@/components/ui/date-picker';
+import { MonthPicker } from '@/components/ui/month-picker';
+import { Button } from '@/components/ui/button';
+import { Modal } from '../../components/Modal';
+import { TargetBar } from './Phase1DashboardView';
+
+const muted = { textAlign: 'center', padding: '20px', color: 'var(--erp-text-muted)' } as const;
+
+// Enter/Space opens a clickable row; keys pressed on a button inside it are left alone.
+const clickableRow = (open: () => void) => ({
+  tabIndex: 0,
+  style: { cursor: 'pointer' },
+  onClick: open,
+  onKeyDown: (e: React.KeyboardEvent) => {
+    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    open();
+  },
+});
+
+const statusFor = (month: string, target: number, achieved: number, cur: string, pacePct: number) => {
+  if (target <= 0 || month > cur) return '';
+  if (month < cur) return Math.round((achieved / target) * 100) >= 100 ? 'Completed' : 'Behind';
+  return achieved >= target * (pacePct / 100) * 0.95 ? 'On track' : 'Behind';
+};
+
+const BreakdownTable: React.FC<{
+  heading: string;
+  rows: Array<{ key: string; label: string; month: string; target: number; achieved: number }>;
+  cur: string;
+  pacePct: number;
+}> = ({ heading, rows, cur, pacePct }) => (
+  <div style={{ overflowX: 'auto' }}>
+    <table className="erp-table">
+      <thead>
+        <tr>
+          <th>{heading}</th>
+          <th style={{ textAlign: 'right' }}>Target</th>
+          <th style={{ textAlign: 'right' }}>Achieved</th>
+          <th style={{ minWidth: '170px' }}>% of target</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.length === 0 && <tr><td colSpan={5} style={muted}>Nothing to show</td></tr>}
+        {rows.map(r => {
+          const status = statusFor(r.month, r.target, r.achieved, cur, pacePct);
+          return (
+            <tr key={r.key}>
+              <td style={{ fontWeight: 700 }}>{r.label}</td>
+              <td style={{ textAlign: 'right' }}>{fmtMoney(r.target)}</td>
+              <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtMoney(r.achieved)}</td>
+              <td>
+                <div style={{ fontSize: '12px', fontWeight: 700 }}>{r.target > 0 ? `${Math.round((r.achieved / r.target) * 100)}%` : '–'}</div>
+                <TargetBar value={r.achieved} max={r.target} pacePct={r.month === cur ? pacePct : r.month < cur ? 100 : 0} />
+              </td>
+              <td>{status ? <StatusBadge status={status} /> : '–'}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
+);
+
 export const TargetQuotaView: React.FC = () => {
   const { currentUser, can } = useAuth();
   const [summary, setSummary] = useState<TargetQuotaSummary | null>(null);
   const [view, setView] = useState<'overall' | 'user'>('overall');
-  const [edit, setEdit] = useState<{ title: string; label: string; month?: string; username?: string; value: string } | null>(null);
+  const [edit, setEdit] = useState<{ title: string; label: string; month?: string; username?: string; value: string; create?: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  useErrorToast(formError, setFormError);
   const [history, setHistory] = useState<TargetHistoryMonth[]>([]);
-  const [preset, setPreset] = useState<'default' | 'month' | 'last_month' | 'year' | 'all' | 'row' | 'custom'>('default');
+  const [preset, setPreset] = useState<'default' | 'month' | 'last_month' | 'year' | 'all' | 'custom'>('default');
   const [search, setSearch] = useState('');
-  const [rowMonth, setRowMonth] = useState('');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
+  const [curSummary, setCurSummary] = useState<TargetQuotaSummary | null>(null); // this month only: real pace and forecast
+  const [openMonth, setOpenMonth] = useState('');
+  const [openUser, setOpenUser] = useState<{ username: string; full_name: string } | null>(null);
+  const [userHistory, setUserHistory] = useState<TargetHistoryMonth[] | null>(null);
+  const [userError, setUserError] = useState('');
 
   // Every option is a span of whole months [from, to]; the tables total the targets across that span.
   const shiftMonth = (ym: string, by: number) => {
@@ -31,26 +100,35 @@ export const TargetQuotaView: React.FC = () => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   };
   const cur = todayYmd().slice(0, 7);
+  const next = shiftMonth(cur, 1);
   const custom = (customFrom || customTo) ? { from: (customFrom || customTo).slice(0, 7), to: (customTo || customFrom).slice(0, 7) } : null;
   const period = (
     preset === 'month' ? { from: cur, to: cur }
     : preset === 'last_month' ? { from: shiftMonth(cur, -1), to: shiftMonth(cur, -1) }
     : preset === 'year' ? { from: `${cur.slice(0, 4)}-01`, to: cur }
-    : preset === 'all' ? { from: 'all', to: cur }
-    : preset === 'row' ? { from: rowMonth, to: rowMonth }
+    : preset === 'all' ? { from: 'all', to: 'latest' }
     : preset === 'custom' && custom ? custom
-    : { from: shiftMonth(cur, -11), to: cur }
+    : { from: shiftMonth(cur, -11), to: 'latest' }
   );
-  const isRange = period.from !== period.to;
-  const month = isRange ? '' : period.from;
+  // 'latest' = up to the furthest month with a target. The summary (By user tab) stops at this month.
+  const upToNow = (m: string) => (m !== 'all' && m > cur ? cur : m);
+  const sumFrom = upToNow(period.from);
+  const sumTo = upToNow(period.to);
+  const isRange = sumFrom !== sumTo;
+  const month = isRange ? '' : sumFrom;
 
   const load = useCallback(async () => {
     try {
-      setSummary(await api.get<TargetQuotaSummary>(`/users/target-summary?month=${period.from}&to_month=${period.to}`));
+      const [range, now] = await Promise.all([
+        api.get<TargetQuotaSummary>(`/users/target-summary?month=${sumFrom}&to_month=${sumTo}`),
+        api.get<TargetQuotaSummary>('/users/target-summary'),
+      ]);
+      setSummary(range);
+      setCurSummary(now);
     } catch {
       /* keep the previous numbers on screen if a reload fails */
     }
-  }, [period.from, period.to]);
+  }, [sumFrom, sumTo]);
 
   const loadHistory = useCallback(async () => {
     setHistory(await api.get<TargetHistoryMonth[]>(`/users/target-history?from_month=${period.from}&to_month=${period.to}`));
@@ -64,18 +142,30 @@ export const TargetQuotaView: React.FC = () => {
     loadHistory().catch(() => setHistory([]));
   }, [loadHistory, currentUser?.username]);
 
+  useEffect(() => {
+    if (!openUser) return;
+    let stale = false;
+    setUserHistory(null);
+    setUserError('');
+    api.get<TargetHistoryMonth[]>(`/users/target-history?from_month=all&to_month=latest`)
+      .then(h => { if (!stale) setUserHistory(h); })
+      .catch((e: any) => { if (!stale) setUserError(e.message || 'Failed to load.'); });
+    return () => { stale = true; };
+  }, [openUser]);
+
   const handleSaveEdit = async () => {
     if (!edit) return;
+    if (edit.create && !edit.month) { setFormError('Pick a month.'); return; }
     setSaving(true);
     setFormError(null);
     const value = Math.max(0, Number(edit.value) || 0);
     try {
       await api.put('/users/quotas', {
         month: edit.month || month || undefined,
-        ...(edit.username ? { quotas: [{ username: edit.username, monthly_quota: value }] } : { quotas: [], team_target: value }),
+        quotas: [{ username: edit.username, monthly_quota: value }],
       });
       setEdit(null);
-      notify.success(`${edit.title} saved.`);
+      notify.success(edit.create ? 'Target saved.' : `${edit.title} saved.`);
       await Promise.all([load(), loadHistory()]);
     } catch (e: any) {
       setFormError(e.message || 'Failed to save.');
@@ -84,7 +174,7 @@ export const TargetQuotaView: React.FC = () => {
     }
   };
 
-  if (!summary) {
+  if (!summary || !curSummary) {
     return <div className="erp-content" style={{ padding: '24px', color: 'var(--erp-text-muted)' }}>Loading targets...</div>;
   }
 
@@ -112,12 +202,13 @@ export const TargetQuotaView: React.FC = () => {
           <option value="year">This year</option>
           <option value="all">All time</option>
           <option value="custom">Custom range</option>
-          {preset === 'row' && <option value="row">{summary.month_label}</option>}
         </AppSelect>
         </div>
   );
 
   const people = summary.scoreboard.filter(r => r.full_name.toLowerCase().includes(search.trim().toLowerCase()));
+
+  const monthRow = history.find(h => h.month === openMonth);
 
   return (
     <div className="erp-content" style={{ display: 'block', padding: '20px 24px 36px', overflowY: 'auto', flex: 1 }}>
@@ -153,28 +244,24 @@ export const TargetQuotaView: React.FC = () => {
                     <th style={{ textAlign: 'right' }}>% of target</th>
                     <th style={{ textAlign: 'right' }}>Forecast</th>
                     <th>Status</th>
-                    {canEdit && <th />}
                   </tr>
                 </thead>
                 <tbody>
                   {history.length === 0 && (
-                    <tr><td colSpan={7} style={{ textAlign: 'center', padding: '20px', color: 'var(--erp-text-muted)' }}>No months match this filter</td></tr>
+                    <tr><td colSpan={6} style={muted}>No months match this filter</td></tr>
                   )}
                   {history.map(h => {
                     const isCurrent = !!h.is_current;
-                    const selected = !isRange && h.month === period.from;
-                    const status = h.team_target <= 0 ? '' : isCurrent
-                      ? h.achieved >= h.team_target * (summary.pace_pct / 100) * 0.95 ? 'On track' : summary.forecast >= h.team_target * 0.9 ? 'Needs to close' : 'Behind'
-                      : h.pct >= 100 ? 'Completed' : 'Behind';
+                    let status = statusFor(h.month, h.team_target, h.achieved, cur, curSummary.pace_pct);
+                    if (isCurrent && status === 'Behind' && curSummary.forecast >= h.team_target * 0.9) status = 'Needs to close';
                     return (
-                      <tr key={h.month} style={{ cursor: 'pointer', backgroundColor: selected ? 'var(--erp-surface-hover)' : undefined }} onClick={() => { setRowMonth(h.month); setPreset('row'); }}>
+                      <tr key={h.month} {...clickableRow(() => setOpenMonth(h.month))}>
                         <td style={{ fontWeight: 700 }}>{h.month_label}</td>
                         <td style={{ textAlign: 'right' }}>{fmtMoney(h.team_target)}</td>
                         <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtMoney(h.achieved)}</td>
                         <td style={{ textAlign: 'right', fontWeight: 700 }}>{h.team_target > 0 ? `${h.pct}%` : '–'}</td>
-                        <td style={{ textAlign: 'right' }}>{isCurrent ? fmtMoney(summary.forecast) : '–'}</td>
+                        <td style={{ textAlign: 'right' }}>{isCurrent ? fmtMoney(curSummary.forecast) : '–'}</td>
                         <td>{status ? <StatusBadge status={status} /> : '–'}</td>
-                        {canEdit && <td>{pencil(() => setEdit({ title: `Team target – ${h.month_label}`, label: 'Whole company', month: h.month, value: h.team_target_custom ? String(h.team_target_custom) : '' }), 'Edit team target')}</td>}
                       </tr>
                     );
                   })}
@@ -191,7 +278,18 @@ export const TargetQuotaView: React.FC = () => {
               <Search size={15} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--erp-text-light)' }} />
               <Input className="erp-input" style={{ paddingLeft: '32px' }} placeholder="Search name..." value={search} onChange={e => setSearch(e.target.value)} />
             </div>
-            {dateFilter}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {dateFilter}
+              {canEdit && (
+                <Button
+                  type="button"
+                  disabled={!summary.scoreboard.length}
+                  onClick={() => setEdit({ create: true, title: 'Create target', label: 'Target amount', username: summary.scoreboard[0].username, month: next, value: '' })}
+                >
+                  <Plus size={15} /> Create target
+                </Button>
+              )}
+            </div>
           </div>
           <div style={{ overflowX: 'auto' }}>
             <table className="erp-table">
@@ -209,10 +307,10 @@ export const TargetQuotaView: React.FC = () => {
               </thead>
               <tbody>
                 {people.length === 0 && (
-                  <tr><td colSpan={8} style={{ textAlign: 'center', padding: '20px', color: 'var(--erp-text-muted)' }}>No salespeople found</td></tr>
+                  <tr><td colSpan={8} style={muted}>No salespeople found</td></tr>
                 )}
                 {people.map(r => (
-                  <tr key={r.username}>
+                  <tr key={r.username} {...clickableRow(() => setOpenUser(r))}>
                     <td style={{ fontWeight: 700 }}>{r.full_name}</td>
                     <td style={{ textAlign: 'right' }}>{fmtMoney(r.quota)}</td>
                     <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtMoney(r.achieved)}</td>
@@ -236,22 +334,66 @@ export const TargetQuotaView: React.FC = () => {
           title={edit.title}
           maxWidth="420px"
           saving={saving}
-          error={formError}
           submitText="Save"
           onSubmit={e => { e.preventDefault(); handleSaveEdit(); }}
         >
-          <FormField label={edit.label} full>
+          {edit.create && (
+            <>
+              <FormField label="Salesperson" required full>
+                <AppSelect className="erp-input" value={edit.username} onChange={e => setEdit({ ...edit, username: e.target.value })}>
+                  {summary.scoreboard.map(r => <option key={r.username} value={r.username}>{r.full_name}</option>)}
+                </AppSelect>
+              </FormField>
+              <FormField label="Month" required full>
+                <MonthPicker value={edit.month || ''} onChange={v => setEdit({ ...edit, month: v })} />
+              </FormField>
+            </>
+          )}
+          <FormField label={edit.label} required={edit.create} full>
             <Input
               type="number"
               min={0}
-              autoFocus
+              step="any"
+              required={edit.create}
+              autoFocus={!edit.create}
               className="erp-input"
-              placeholder={edit.username ? undefined : 'Empty = sum of each person\'s target'}
               value={edit.value}
+              placeholder="Enter target amount"
               onChange={e => setEdit({ ...edit, value: e.target.value })}
             />
           </FormField>
         </FormDialog>
+      )}
+
+      {monthRow && (
+        <Modal isOpen onClose={() => setOpenMonth('')} title={`Targets – ${monthRow.month_label}`} maxWidth="760px">
+          <div className="erp-modal-body">
+            <BreakdownTable
+              heading="Salesperson"
+              cur={cur}
+              pacePct={curSummary.pace_pct}
+              rows={monthRow.people.map(p => ({ key: p.username, label: p.full_name, month: monthRow.month, target: p.quota, achieved: p.achieved }))}
+            />
+          </div>
+        </Modal>
+      )}
+
+      {openUser && (
+        <Modal isOpen onClose={() => setOpenUser(null)} title={`Targets – ${openUser.full_name}`} maxWidth="760px">
+          <div className="erp-modal-body">
+            {userError || !userHistory ? (
+              <div style={muted}>{userError || 'Loading...'}</div>
+            ) : (
+              <BreakdownTable
+                heading="Month"
+                cur={cur}
+                pacePct={curSummary.pace_pct}
+                rows={userHistory.flatMap(h => h.people.filter(p => p.username === openUser.username)
+                  .map(p => ({ key: h.month, label: h.month_label, month: h.month, target: p.quota, achieved: p.achieved })))}
+              />
+            )}
+          </div>
+        </Modal>
       )}
     </div>
   );

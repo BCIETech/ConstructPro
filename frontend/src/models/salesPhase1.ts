@@ -25,19 +25,29 @@ export interface CatalogItem {
 }
 
 export interface CustomerStats {
-  rating: 'A' | 'B' | 'C' | 'D' | 'New' | string;
-  rating_label: string;
-  rating_color: string;
-  avg_days_late: number;
-  max_open_overdue: number;
-  on_time_pct: number | null;
   outstanding: number;
-  overdue: number;
   total_sales: number;
   invoice_count: number;
 }
 
+/** Person in charge as saved on a document. */
+export interface DocumentContact {
+  id: number;
+  name: string;
+  position?: string | null;
+  phone?: string | null;
+}
+
+export interface CustomerContact extends DocumentContact {
+  email?: string | null;
+  is_main: boolean;
+}
+
+export const contactText = (c: DocumentContact) =>
+  `${c.name}${c.position ? ` (${c.position})` : ''}${c.phone ? ` · ${c.phone}` : ''}`;
+
 export interface SalesCustomer {
+  contacts: CustomerContact[];
   id: number;
   name: string;
   company?: string | null;
@@ -47,8 +57,6 @@ export interface SalesCustomer {
   province?: string | null;
   customer_type?: string | null;
   lead_source?: string | null;
-  default_payment_term_id?: number | null;
-  default_payment_term_name?: string | null;
   credit_limit: number;
   salesperson?: string | null;
   notes?: string | null;
@@ -59,9 +67,9 @@ export interface SalesCustomerDetail extends SalesCustomer {
   invoices: Array<{
     id: number;
     invoice_number: string;
+    sales_order_number: string;
     issue_date: string;
     milestone_label: string;
-    due_date: string;
     amount: number;
     balance: number;
     status: string;
@@ -106,15 +114,14 @@ export interface MilestoneScheduleItem {
   trigger: string;
   trigger_label: string;
   percent: number;
-  days: number;
-  due: string;
   planned_amount: number;
   invoiced_amount: number;
-  invoices: Array<{ id: number; invoice_number: string; status: string; amount: number; paid: number; balance: number; due_date: string }>;
+  invoices: Array<{ id: number; invoice_number: string; status: string; amount: number; paid: number; balance: number }>;
   status: string;
 }
 
 export interface SalesQuotation {
+  contacts: DocumentContact[];
   id: number;
   quotation_number: string;
   version: number;
@@ -123,8 +130,6 @@ export interface SalesQuotation {
   customer_company?: string | null;
   customer_phone?: string | null;
   customer_address?: string | null;
-  customer_rating: string;
-  customer_overdue: number;
   salesperson?: string | null;
   payment_term_id?: number | null;
   payment_term_name?: string | null;
@@ -167,6 +172,8 @@ export type PaymentGate = {
 };
 
 export interface SalesOrder {
+  total_cost?: number | null; // Owner only
+  contacts: DocumentContact[];
   id: number;
   order_number: string;
   quotation_id?: number | null;
@@ -176,7 +183,6 @@ export interface SalesOrder {
   customer_company?: string | null;
   customer_phone?: string | null;
   customer_address?: string | null;
-  customer_rating: string;
   order_date: string;
   requested_delivery_date?: string | null;
   salesperson?: string | null;
@@ -223,7 +229,6 @@ export interface SalesOrder {
     invoice_number: string;
     milestone_label?: string;
     milestone_trigger: string;
-    due_date: string;
     amount?: number;
     balance?: number;
     status: string;
@@ -231,6 +236,7 @@ export interface SalesOrder {
 }
 
 export interface DeliveryNote {
+  contacts: DocumentContact[];
   id: number;
   dn_number: string;
   sales_order_id: number;
@@ -261,7 +267,19 @@ export interface DeliveryNote {
   generated_invoices: Array<{ id: number; invoice_number: string; amount: number }>;
 }
 
-export interface SalesPayment {
+export interface OrderItems {
+  order_lines: DocumentLine[];
+  order_subtotal: number;
+  order_discount_percent: number;
+  order_discount_amount: number;
+  order_vat_enabled: boolean;
+  order_vat_percent: number;
+  order_vat_amount: number;
+  order_total: number;
+}
+
+export interface SalesPayment extends OrderItems {
+  contacts: DocumentContact[];
   id: number;
   receipt_number: string;
   invoice_id: number;
@@ -281,7 +299,7 @@ export interface SalesPayment {
   invoice_remaining_balance: number;
 }
 
-export interface SalesInvoice {
+export interface SalesInvoice extends OrderItems {
   id: number;
   invoice_number: string;
   sales_order_id: number;
@@ -292,23 +310,17 @@ export interface SalesInvoice {
   customer_company?: string | null;
   customer_phone?: string | null;
   customer_address?: string | null;
-  customer_rating: string;
-  customer_rating_label: string;
   delivery_note_id?: number | null;
   delivery_note_number?: string | null;
   milestone_index: number;
   milestone_label: string;
   milestone_trigger: string;
   payment_term_name?: string | null;
-  order_total: number;
-  order_vat_enabled: boolean;
   issue_date: string;
-  due_date: string;
   amount: number;
   paid_amount: number;
   balance: number;
   status: string;
-  days_overdue: number;
   customer_po_number?: string | null;
   voided?: boolean;
   void_reason?: string | null;
@@ -332,7 +344,6 @@ export interface TargetQuotaSummary {
   month_label: string;
   pace_pct: number;
   team_target: number;
-  team_target_custom?: number | null;
   achieved: number;
   forecast: number;
   gap: number;
@@ -344,7 +355,6 @@ export interface TargetHistoryMonth {
   month_label: string;
   is_current?: boolean;
   team_target: number;
-  team_target_custom?: number | null;
   achieved: number;
   pct: number;
   people: Array<{ username: string; full_name: string; quota: number; achieved: number }>;
@@ -363,22 +373,17 @@ export function fmtMoney(n?: number | null): string {
   return '$' + val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/** Signed money for profit figures: losses read "−$100.00". */
+export function fmtProfit(n: number): string {
+  return (n < 0 ? '−' : '') + fmtMoney(Math.abs(n));
+}
+
 export function fmtDate(s?: string | null): string {
   if (!s) return '–';
   const parts = s.slice(0, 10).split('-').map(Number);
   if (parts.length !== 3 || parts.some(isNaN)) return s;
   const d = new Date(parts[0], parts[1] - 1, parts[2]);
   return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-}
-
-/** Due date of a payment milestone: the invoice's date once invoiced, else an exact (order) or estimated (~) date. */
-export function milestoneDueText(m: MilestoneScheduleItem, baseDate: string, deliveryDate?: string | null): string {
-  const inv = m.invoices.map(i => i.due_date).sort()[0];
-  if (inv) return fmtDate(inv);
-  if (m.trigger === 'order') return fmtDate(addDaysYmd(baseDate, m.days || 0));
-  // shortcut: later milestones start at an unknown future date, so estimate from the order date (production) or requested delivery (delivery stages)
-  const base = m.trigger === 'production' ? baseDate : deliveryDate || baseDate;
-  return `~${fmtDate(addDaysYmd(base, m.days || 0))}`;
 }
 
 export function todayYmd(): string {

@@ -605,7 +605,7 @@ body {
   font-size: 14.5px;
   font-weight: 600;
   cursor: pointer;
-  border: 1px solid transparent;
+  border: 1px solid var(--erp-border);
   outline: none;
   transition: background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1),
     border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1),
@@ -622,6 +622,7 @@ body {
 
 .erp-btn-primary {
   background-color: var(--erp-primary);
+  border-color: var(--erp-primary);
   color: #ffffff;
 }
 
@@ -668,7 +669,7 @@ body {
   align-items: center;
   justify-content: center;
   background: transparent;
-  border: 1px solid transparent;
+  border: 1px solid var(--erp-border);
   color: var(--erp-text-muted);
   cursor: pointer;
   transition: background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1),
@@ -958,6 +959,14 @@ textarea.erp-input {
   vertical-align: middle;
 }
 
+/* Record values are never bold (screen and print); headers and buttons keep their weight */
+.erp-table td,
+.erp-table td *:not(button, button *, [data-slot="button"], [data-slot="button"] *, .erp-btn, .erp-btn *),
+.wattana-paper td,
+.wattana-paper td * {
+  font-weight: 400 !important;
+}
+
 .erp-table tbody tr {
   transition: background-color 0.14s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -1242,6 +1251,16 @@ textarea.erp-input {
 }
 .erp-modal *::-webkit-scrollbar {
   display: none;
+}
+
+/* Opt back in to a visible scrollbar inside modals. */
+.erp-modal .erp-scroll {
+  scrollbar-width: thin;
+}
+.erp-modal .erp-scroll::-webkit-scrollbar {
+  display: block;
+  width: 6px;
+  height: 6px;
 }
 
 .erp-modal form {

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
+  Settings,
   LayoutDashboard,
   BarChart3,
   Users,
@@ -8,9 +9,7 @@ import {
   ShoppingBag,
   Package,
   Truck,
-  Receipt,
   CreditCard,
-  Settings,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
@@ -65,14 +64,13 @@ function getNavGroups(role: UserRole): NavGroup[] {
       {
         label: 'Billing',
         items: [
-          { to: '/invoices', label: 'Invoices', icon: <Receipt className="erp-nav-item-icon" />, badgeKey: 'invoices', badgeRed: true },
-          { to: '/payments', label: 'Receipts', icon: <CreditCard className="erp-nav-item-icon" /> },
+          { to: '/payments', label: 'Receipts', icon: <CreditCard className="erp-nav-item-icon" />, badgeKey: 'invoices', badgeRed: true },
         ],
       },
       {
         label: 'Settings',
         items: [
-          { to: '/settings/payment-terms', label: 'Payment Terms', icon: <Settings className="erp-nav-item-icon" /> },
+          { to: '/settings/payment-terms', label: 'Payment Policy', icon: <Settings className="erp-nav-item-icon" /> },
         ],
       },
     ];
@@ -99,8 +97,7 @@ function getNavGroups(role: UserRole): NavGroup[] {
       {
         label: 'Billing',
         items: [
-          { to: '/invoices', label: 'Customer Invoices', icon: <Receipt className="erp-nav-item-icon" />, badgeKey: 'invoices', badgeRed: true },
-          { to: '/payments', label: 'Receipts', icon: <CreditCard className="erp-nav-item-icon" /> },
+          { to: '/payments', label: 'Receipts', icon: <CreditCard className="erp-nav-item-icon" />, badgeKey: 'invoices', badgeRed: true },
         ],
       },
     ];

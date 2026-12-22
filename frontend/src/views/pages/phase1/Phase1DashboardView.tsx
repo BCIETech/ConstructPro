@@ -4,7 +4,6 @@ import { Bell, Truck } from 'lucide-react';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
-import { PaymentRatingBadge } from '../../components/PaymentRatingBadge';
 import { FollowUpsCard } from '../../components/FollowUpsCard';
 import {
   SalesTrendChart,
@@ -15,8 +14,19 @@ import {
 } from '../../components/DashboardAnalyticsCharts';
 import { AppSelect } from '@/components/ui/app-select';
 import { DatePicker } from '@/components/ui/date-picker';
-import { addDaysYmd, fmtDate, fmtMoney, quoteStatusLabel, todayYmd } from '../../../models/salesPhase1';
+import { addDaysYmd, fmtDate, fmtMoney, fmtProfit, quoteStatusLabel, todayYmd } from '../../../models/salesPhase1';
 import type { TargetQuotaSummary } from '../../../models/salesPhase1';
+
+interface ProfitReport {
+  total_sales: number;
+  costed_sales: number;
+  total_cost: number;
+  total_profit: number;
+  margin_pct: number | null;
+  costed_count: number;
+  order_count: number;
+  orders: Array<{ id: number; order_number: string; customer_name: string; salesperson?: string; sales: number; cost: number | null; profit: number | null; margin_pct: number | null }>;
+}
 
 interface DashboardData {
   role: string;
@@ -34,21 +44,15 @@ interface DashboardData {
     lost_count: number;
     receivables: number;
     open_invoices_count: number;
-    overdue_total: number;
-    overdue_count: number;
     deposits_waiting_count: number;
     received_this_month: number;
     receipts_this_month_count: number;
   };
   target_summary: TargetQuotaSummary;
+  profit_report?: ProfitReport; // Owner only
   funnel: Array<{ label: string; count: number; route: string }>;
   due_invoices: Array<any>;
   deposit_invoices: Array<any>;
-  other_overdue_invoices: Array<any>;
-  aging: Array<{ label: string; color: string; amount: number }>;
-  rating_counts: Record<string, number>;
-  watch_list: Array<{ id: number; name: string; rating: string; overdue: number }>;
-  overdue_customers: Array<{ id: number; name: string; company?: string; phone?: string; rating: string; overdue: number }>;
   upcoming_deliveries: Array<{ id: number; dn_number: string; customer_name: string; planned_date: string; driver?: string; vehicle?: string; status: string }>;
   production_summary: Array<{ status: string; count: number }>;
   followup_quotes: Array<{ id: number; quotation_number: string; customer_name: string; salesperson?: string; valid_until_date: string; total: number; status: string }>;
@@ -74,7 +78,7 @@ const KpiCard: React.FC<{ label: string; value: string; sub?: string; tone?: 're
       }}
     >
       <div style={{ fontSize: '13px', color: 'var(--erp-text-muted)' }}>{label}</div>
-      <div style={{ fontSize: '22px', fontWeight: 700, marginTop: '6px', color }}>{value}</div>
+      <div style={{ fontSize: '22px', marginTop: '6px', color }}>{value}</div>
       {sub && <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)', marginTop: '4px' }}>{sub}</div>}
     </div>
   );
@@ -135,7 +139,7 @@ export const ScoreboardTable: React.FC<{ summary: TargetQuotaSummary }> = ({ sum
                 <button
                   type="button"
                   onClick={() => navigate({ to: '/customers' })}
-                  style={{ background: 'none', border: 'none', color: 'var(--erp-primary)', cursor: 'pointer', fontWeight: 600 }}
+                  style={{ background: 'none', border: '1px solid var(--erp-border)', borderRadius: '8px', padding: '2px 10px', color: 'var(--erp-primary)', cursor: 'pointer', fontWeight: 600 }}
                 >
                   {row.customer_count}
                 </button>
@@ -151,6 +155,141 @@ export const ScoreboardTable: React.FC<{ summary: TargetQuotaSummary }> = ({ sum
           ))}
         </tbody>
       </table>
+    </div>
+  );
+};
+
+// Sales, cost and profit of each costed order, oldest on the left.
+const ProfitChart: React.FC<{ orders: ProfitReport['orders'] }> = ({ orders }) => {
+  const navigate = useNavigate();
+  const [active, setActive] = useState<number | null>(null);
+  // The report lists newest first.
+  const rows = orders.flatMap(o => (o.cost == null ? [] : [{ ...o, cost: o.cost, profit: o.sales - o.cost }])).reverse();
+  if (!rows.length) return null;
+
+  const series = [
+    { key: 'sales', label: 'Sales', color: '#2563eb' },
+    { key: 'cost', label: 'Cost', color: '#d97706' },
+    { key: 'profit', label: 'Profit', color: '#16a34a' },
+  ] as const;
+  const W = 900, H = 260, left = 64, right = 24, top = 12, bottom = 28;
+  const values = rows.flatMap(o => [o.sales, o.cost, o.profit]);
+  const max = Math.max(1, ...values);
+  const min = Math.min(0, ...values); // a loss goes below the zero line
+  const x = (i: number) => (rows.length === 1 ? (left + W - right) / 2 : left + (i * (W - left - right)) / (rows.length - 1));
+  const y = (v: number) => top + ((max - v) / (max - min)) * (H - top - bottom);
+  const step = (W - left - right) / Math.max(1, rows.length - 1);
+  const labelEvery = Math.ceil(rows.length / 8);
+  const shown = active === null ? null : rows[active];
+
+  return (
+    <div style={{ padding: '0 16px 16px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', fontSize: '12px', color: 'var(--erp-text-muted)', marginBottom: '8px' }}>
+        {series.map(se => (
+          <span key={se.key} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ width: 16, borderTop: `3px ${se.key === 'cost' ? 'dashed' : 'solid'} ${se.color}` }} />{se.label}
+          </span>
+        ))}
+        <span style={{ marginLeft: 'auto', color: 'var(--erp-text-main)' }}>
+          {shown ? `${shown.order_number} · ${shown.customer_name} · Sales ${fmtMoney(shown.sales)} · Cost ${fmtMoney(shown.cost)} · Profit ${fmtProfit(shown.profit)}` : 'Hover an order to see its figures'}
+        </span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }} role="group" aria-label="Sales, cost and profit by order">
+        {[max, max / 2, 0, ...(min < 0 ? [min] : [])].map(v => (
+          <g key={v}>
+            <line x1={left} x2={W - right} y1={y(v)} y2={y(v)} stroke={v === 0 ? '#94a3b8' : '#e2e8f0'} />
+            <text x={left - 8} y={y(v) + 4} textAnchor="end" fontSize="11" fill="#64748b">{fmtProfit(Math.round(v)).replace(/\.00$/, '')}</text>
+          </g>
+        ))}
+        {active !== null && <line x1={x(active)} x2={x(active)} y1={top} y2={H - bottom} stroke="#94a3b8" strokeDasharray="3 3" />}
+        {series.map(se => (
+          <g key={se.key}>
+            <polyline fill="none" stroke={se.color} strokeWidth="2" strokeDasharray={se.key === 'cost' ? '6 4' : undefined} points={rows.map((o, i) => `${x(i)},${y(o[se.key])}`).join(' ')} />
+            {rows.map((o, i) => (
+              <circle key={o.id} cx={x(i)} cy={y(o[se.key])} r={active === i ? 6 : 4} fill={se.color} stroke="#ffffff" strokeWidth="2" />
+            ))}
+          </g>
+        ))}
+        {rows.map((o, i) => (
+          <g key={o.id}>
+            {i % labelEvery === 0 && <text x={x(i)} y={H - 8} textAnchor="middle" fontSize="11" fill="#64748b">{o.order_number}</text>}
+            <rect
+              x={x(i) - step / 2} y={top} width={step} height={H - top - bottom}
+              fill="transparent" style={{ cursor: 'pointer' }} tabIndex={0} role="button"
+              aria-label={`${o.order_number}: sales ${fmtMoney(o.sales)}, cost ${fmtMoney(o.cost)}, profit ${fmtProfit(o.profit)}`}
+              onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive(null)}
+              onFocus={() => setActive(i)} onBlur={() => setActive(null)}
+              onClick={() => navigate({ to: `/orders/${o.id}` })}
+              onKeyDown={e => { if (e.key === 'Enter') navigate({ to: `/orders/${o.id}` }); }}
+            />
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+};
+
+const ProfitSection: React.FC<{ report: ProfitReport; period: string }> = ({ report, period }) => {
+  const navigate = useNavigate();
+  const costed = `${report.costed_count} of ${report.order_count} orders have a cost`;
+  const red = (v: number | null) => (v != null && v < 0 ? '#dc2626' : undefined);
+  return (
+    <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden', marginTop: '16px' }}>
+      <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--erp-border)', fontWeight: 700 }}>
+        Cost &amp; profit – {period}{' '}
+        <span style={{ fontWeight: 400, fontSize: '12px', color: 'var(--erp-text-muted)' }}>Owner only · excl. VAT · {costed}</span>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '14px', padding: '14px 16px' }}>
+        <KpiCard label="Total sales" value={fmtMoney(report.total_sales)} sub={`${fmtMoney(report.costed_sales)} from orders with a cost`} />
+        <KpiCard label="Total cost" value={fmtMoney(report.total_cost)} sub={costed} />
+        <KpiCard
+          label="Total profit"
+          value={report.costed_count ? fmtProfit(report.total_profit) : 'not set'}
+          sub={report.margin_pct == null ? costed : `${report.margin_pct}% margin · ${costed}`}
+          tone={report.total_profit < 0 ? 'red' : ''}
+        />
+      </div>
+      <ProfitChart orders={report.orders} />
+      <div style={{ overflowX: 'auto' }}>
+        <table className="erp-table">
+          <thead>
+            <tr>
+              <th>Order</th>
+              <th>Customer</th>
+              <th>Salesperson</th>
+              <th style={{ textAlign: 'right' }}>Sales</th>
+              <th style={{ textAlign: 'right' }}>Cost</th>
+              <th style={{ textAlign: 'right' }}>Profit</th>
+              <th style={{ textAlign: 'right' }}>Margin</th>
+            </tr>
+          </thead>
+          <tbody>
+            {report.orders.length === 0 ? (
+              <tr>
+                <td colSpan={7} style={{ textAlign: 'center', padding: '24px', color: 'var(--erp-text-muted)' }}>
+                  No orders in this period
+                </td>
+              </tr>
+            ) : (
+              report.orders.map(o => (
+                <tr key={o.id} style={{ cursor: 'pointer' }} onClick={() => navigate({ to: `/orders/${o.id}` })}>
+                  <td>
+                    <Link to={`/orders/${o.id}`} style={{ color: 'var(--erp-primary)', fontFamily: 'var(--erp-mono-font)', fontWeight: 600 }}>
+                      {o.order_number}
+                    </Link>
+                  </td>
+                  <td>{o.customer_name}</td>
+                  <td>{o.salesperson || '–'}</td>
+                  <td style={{ textAlign: 'right' }}>{fmtMoney(o.sales)}</td>
+                  <td style={{ textAlign: 'right' }}>{o.cost == null ? 'not set' : fmtMoney(o.cost)}</td>
+                  <td style={{ textAlign: 'right', fontWeight: 700, color: red(o.profit) }}>{o.profit == null ? '–' : fmtProfit(o.profit)}</td>
+                  <td style={{ textAlign: 'right', color: red(o.profit) }}>{o.margin_pct == null ? '–' : `${o.margin_pct}%`}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 };
@@ -250,12 +389,7 @@ export const Phase1DashboardView: React.FC = () => {
             tone={me?.status === 'On track' ? 'green' : me?.status === 'Needs to close' ? 'amber' : 'red'}
           />
           <KpiCard label="Still needed" value={fmtMoney(target_summary.gap)} sub={`forecast ${fmtMoney(me?.forecast || 0)}`} />
-          <KpiCard
-            label="Customers overdue"
-            value={String(data.overdue_customers.length)}
-            sub={`${fmtMoney(data.overdue_customers.reduce((s, c) => s + c.overdue, 0))} to chase`}
-            tone={data.overdue_customers.length ? 'red' : ''}
-          />
+          <KpiCard label="Still to collect" value={fmtMoney(kpis.receivables)} sub={`${kpis.open_invoices_count} payments open`} />
         </div>
 
         <FollowUpsCard />
@@ -345,30 +479,6 @@ export const Phase1DashboardView: React.FC = () => {
           </div>
         </div>
 
-        {data.overdue_customers.length > 0 && (
-          <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden', marginTop: '16px' }}>
-            <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--erp-border)', fontWeight: 700 }}>
-              Customers to call about payment
-            </div>
-            <table className="erp-table">
-              <tbody>
-                {data.overdue_customers.map(c => (
-                  <tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => navigate({ to: `/customers/${c.id}` })}>
-                    <td style={{ width: '44px' }}>
-                      <PaymentRatingBadge rating={c.rating} />
-                    </td>
-                    <td>
-                      <div style={{ fontWeight: 700 }}>{c.name}</div>
-                      {c.company && <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)' }}>{c.company}</div>}
-                    </td>
-                    <td>{c.phone || '–'}</td>
-                    <td style={{ textAlign: 'right', color: '#dc2626', fontWeight: 700 }}>{fmtMoney(c.overdue)} overdue</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
       </div>
     );
   }
@@ -377,14 +487,17 @@ export const Phase1DashboardView: React.FC = () => {
   return (
     <div className="erp-content" style={{ display: 'block', padding: '20px 24px 36px', overflowY: 'auto', flex: 1 }}>
       {periodBar}
-      {/* 5 KPI Cards */}
+      {/* KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '14px' }}>
         <KpiCard label={data.period?.from || data.period?.to ? 'Sales orders (selected period)' : 'Sales orders (last 30 days)'} value={fmtMoney(kpis.sales_30d)} sub={`${kpis.orders_30d_count} orders`} />
         <KpiCard label="Open quotations" value={fmtMoney(kpis.open_quotes_value)} sub={`${kpis.open_quotes_count} quotes waiting`} />
         <KpiCard label="Quote win rate" value={`${kpis.win_rate}%`} sub={`${kpis.won_count} won · ${kpis.lost_count} lost/expired`} />
-        <KpiCard label="Receivables (unpaid)" value={fmtMoney(kpis.receivables)} sub={`${kpis.open_invoices_count} invoices open`} />
-        <KpiCard label="Overdue" value={fmtMoney(kpis.overdue_total)} sub={`${kpis.overdue_count} invoices past due`} tone="red" />
+        <KpiCard label="Still to collect" value={fmtMoney(kpis.receivables)} sub={`${kpis.open_invoices_count} payments open`} />
       </div>
+
+      {role === 'Owner' && data.profit_report && (
+        <ProfitSection report={data.profit_report} period={data.period?.from || data.period?.to ? 'selected period' : 'last 30 days'} />
+      )}
 
       {/* Primary Visual Analytics: 6-Month Trend + Collection Rate Donut */}
       {data.analytics && (
@@ -393,7 +506,6 @@ export const Phase1DashboardView: React.FC = () => {
           <CollectionDonutCard
             totalInvoiced={data.analytics.total_invoiced}
             totalCollected={data.analytics.total_collected}
-            overdue={kpis.overdue_total}
             collectionRate={data.analytics.collection_rate}
           />
         </div>
@@ -433,7 +545,7 @@ export const Phase1DashboardView: React.FC = () => {
                 cursor: 'pointer',
               }}
             >
-              <div style={{ fontSize: '22px', fontWeight: 700, color: 'var(--erp-text-main)' }}>{f.count}</div>
+              <div style={{ fontSize: '22px', color: 'var(--erp-text-main)' }}>{f.count}</div>
               <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)', marginTop: '2px' }}>{f.label}</div>
             </button>
           ))}
@@ -448,10 +560,10 @@ export const Phase1DashboardView: React.FC = () => {
         </div>
       )}
 
-      {/* Invoices due & overdue */}
+      {/* Still to collect */}
       <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden', marginTop: '16px' }}>
         <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--erp-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontWeight: 700 }}>Invoices due &amp; overdue</span>
+          <span style={{ fontWeight: 700 }}>Still to collect</span>
           <Link to="/invoices" style={{ fontSize: '13px', color: 'var(--erp-primary)' }}>
             View all
           </Link>
@@ -460,9 +572,8 @@ export const Phase1DashboardView: React.FC = () => {
           <table className="erp-table">
             <thead>
               <tr>
-                <th>Invoice</th>
+                <th>Order</th>
                 <th>Customer</th>
-                <th>Due</th>
                 <th style={{ textAlign: 'right' }}>Balance</th>
                 <th>Status</th>
                 <th />
@@ -471,8 +582,8 @@ export const Phase1DashboardView: React.FC = () => {
             <tbody>
               {data.due_invoices.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: '24px', color: 'var(--erp-text-muted)' }}>
-                    All invoices are paid
+                  <td colSpan={5} style={{ textAlign: 'center', padding: '24px', color: 'var(--erp-text-muted)' }}>
+                    Nothing left to collect
                   </td>
                 </tr>
               ) : (
@@ -480,15 +591,11 @@ export const Phase1DashboardView: React.FC = () => {
                   <tr key={i.id}>
                     <td>
                       <Link to={`/invoices/${i.id}`} style={{ color: 'var(--erp-primary)', fontFamily: 'var(--erp-mono-font)', fontWeight: 600 }}>
-                        {i.invoice_number}
+                        {i.sales_order_number}
                       </Link>
                     </td>
                     <td>
-                      {i.customer_name} <PaymentRatingBadge rating={i.customer_rating} />
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      <div>{fmtDate(i.due_date)}</div>
-                      {i.days_overdue > 0 && <div style={{ fontSize: '12px', color: '#dc2626' }}>{i.days_overdue} days late</div>}
+                      {i.customer_name}
                     </td>
                     <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtMoney(i.balance)}</td>
                     <td>
@@ -523,7 +630,7 @@ export const Phase1DashboardView: React.FC = () => {
               <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 0', borderBottom: '1px solid #f1f5f9' }}>
                 <Truck size={15} style={{ color: 'var(--erp-text-muted)' }} />
                 <div style={{ flex: 1, fontSize: '13px' }}>
-                  <Link to={`/deliveries/${d.id}`} style={{ color: 'var(--erp-primary)', fontWeight: 600 }}>
+                  <Link to={`/deliveries/${d.id}`} style={{ color: 'var(--erp-primary)' }}>
                     {d.dn_number}
                   </Link>{' '}
                   · {d.customer_name}
@@ -547,7 +654,7 @@ export const Phase1DashboardView: React.FC = () => {
           {data.production_summary.map(p => (
             <div key={p.status} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid #f1f5f9' }}>
               <StatusBadge status={p.status} />
-              <b>{p.count}</b>
+              <span>{p.count}</span>
             </div>
           ))}
         </div>

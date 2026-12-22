@@ -1,12 +1,14 @@
+import { useErrorToast } from '../../lib/notify';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { api } from '../../controllers/apiClient';
 import { useAuth } from '../../context/AuthContext';
 import { FormDialog, FormField } from './FormDialog';
-import { addDaysYmd, fmtMoney, todayYmd } from '../../models/salesPhase1';
-import type { CatalogItem, SalesCustomer, SalesQuotation } from '../../models/salesPhase1';
-import type { PaymentTerm } from '../../models/types';
+import { ContactFormDialog } from './ContactFormDialog';
+import { addDaysYmd, contactText, fmtMoney, todayYmd } from '../../models/salesPhase1';
+import type { CatalogItem, DocumentContact, SalesCustomer, SalesQuotation } from '../../models/salesPhase1';
 
+import { Combobox } from '@/components/ui/combobox';
 import { AppSelect } from '@/components/ui/app-select';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -14,6 +16,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { DatePicker } from '@/components/ui/date-picker';
 interface EditorLine {
   catalog_item_code: string;
+  /** Only for items typed by hand (code CUSTOM). */
+  item_name?: string;
+  uom?: string;
   width_mm: number;
   height_mm: number;
   quantity: number;
@@ -23,7 +28,7 @@ interface EditorLine {
 
 const DEFAULT_NOTES =
   '• Price includes material, fabrication and delivery within 25 provinces.\n' +
-  '• Payment: 30% deposit before production, 50% when production starts, 20% on delivery.\n' +
+  '• Payment: 30% deposit before production, 50% before production starts, 20% on delivery.\n' +
   '• Warranty: 1 year hardware & fittings; aluminium profiles 5 years against corrosion.\n' +
   '• Production lead time: 7–14 working days after deposit.';
 
@@ -50,19 +55,22 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
 
   const [customers, setCustomers] = useState<SalesCustomer[]>([]);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
-  const [terms, setTerms] = useState<PaymentTerm[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useErrorToast(error, setError);
 
   const [customerId, setCustomerId] = useState<string>(searchParams?.customerId || '');
+  const [contactIds, setContactIds] = useState<number[]>([]);
+  // persons already on the edited quotation, still shown after being removed from the customer
+  const [savedContacts, setSavedContacts] = useState<DocumentContact[]>([]);
+  const [newContactOpen, setNewContactOpen] = useState(false);
   const [salesperson, setSalesperson] = useState<string>('');
-  const [paymentTermId, setPaymentTermId] = useState<string>('');
   const [quoteDate, setQuoteDate] = useState<string>(todayYmd());
   const [validUntil, setValidUntil] = useState<string>(addDaysYmd(todayYmd(), 15));
   const [siteAddress, setSiteAddress] = useState<string>('');
   const [discountPercent, setDiscountPercent] = useState<number>(0);
-  const [vatPercent, setVatPercent] = useState<number>(10);
+  const [vatPercent, setVatPercent] = useState<number>(0); // only old documents carry VAT
   const [notes, setNotes] = useState<string>(DEFAULT_NOTES);
   const [quoteTitle, setQuoteTitle] = useState<string>('New Quotation');
   const [lines, setLines] = useState<EditorLine[]>([
@@ -75,23 +83,22 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
   const [newCustOpen, setNewCustOpen] = useState(false);
   const [newCust, setNewCust] = useState({ name: '', company: '', phone: '' });
   const [newCustError, setNewCustError] = useState<string | null>(null);
+  useErrorToast(newCustError, setNewCustError);
   const [newCustSaving, setNewCustSaving] = useState(false);
 
   const handleCreateCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
     e.stopPropagation(); // React bubbles submit through the portal into the quotation form
-    if (!newCust.name.trim() || !newCust.phone.trim()) {
-      setNewCustError('Contact name and phone are required.');
+    if (!newCust.company.trim() || !newCust.name.trim() || !newCust.phone.trim()) {
+      setNewCustError('Company, contact person and phone are required.');
       return;
     }
     setNewCustSaving(true);
     setNewCustError(null);
     try {
-      const defTerm = terms.find(t => t.is_default) || terms[0];
       const created = await api.post<SalesCustomer>('/sales-customers/', {
         ...newCust,
         salesperson: salesperson || (role === 'Sales' ? currentUser?.username : salesUsers[0]?.username) || '',
-        default_payment_term_id: defTerm ? defTerm.id : null,
       });
       setCustomers(prev => [...prev, created]);
       handleCustomerChange(String(created.id), [...customers, created]);
@@ -109,34 +116,40 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
     async function init() {
       setLoading(true);
       try {
-        const [cList, catList, tList] = await Promise.all([
+        const [cList, catList] = await Promise.all([
           api.get<SalesCustomer[]>('/sales-customers/'),
           api.get<CatalogItem[]>('/catalog-items/'),
-          api.get<PaymentTerm[]>('/settings/payment-terms'),
         ]);
         if (!mounted) return;
         setCustomers(cList);
         setCatalog(catList);
-        setTerms(tList);
 
-        const defTerm = tList.find(t => t.is_default) || tList[0];
         const sourceId = params.quotationId || searchParams?.duplicateFrom;
         if (sourceId) {
           const existing = await api.get<SalesQuotation>(`/sales-quotations/${sourceId}`);
           if (!mounted) return;
           setCustomerId(String(existing.customer_id));
+          if (isEdit) {
+            setSavedContacts(existing.contacts);
+            setContactIds(existing.contacts.map(p => p.id));
+          } else {
+            // a copy can only carry persons the customer still has
+            const still = cList.find(x => x.id === existing.customer_id)?.contacts || [];
+            setContactIds(existing.contacts.map(p => p.id).filter(id => still.some(x => x.id === id)));
+          }
           setSalesperson(existing.salesperson || '');
-          setPaymentTermId(existing.payment_term_id ? String(existing.payment_term_id) : defTerm ? String(defTerm.id) : '');
           setQuoteDate(isEdit && !revise ? existing.quote_date : todayYmd());
           setValidUntil(isEdit && !revise ? existing.valid_until_date : addDaysYmd(todayYmd(), 15));
           setSiteAddress(existing.site_address || '');
           setDiscountPercent(existing.discount_percent || 0);
-          setVatPercent(existing.vat_enabled ? existing.vat_percent ?? 10 : 0);
+          setVatPercent((isEdit || revise) && existing.vat_enabled ? existing.vat_percent ?? 10 : 0);
           setNotes(existing.notes || DEFAULT_NOTES);
           setQuoteTitle(revise ? `Revise ${existing.quotation_number} (v${existing.version + 1})` : isEdit ? `Edit ${existing.quotation_number} (v${existing.version})` : 'New Quotation (Copy)');
           setLines(
             existing.lines.map(l => ({
               catalog_item_code: l.catalog_item_code,
+              item_name: l.item_name_en,
+              uom: l.uom,
               width_mm: l.width_mm,
               height_mm: l.height_mm,
               quantity: l.quantity,
@@ -145,13 +158,12 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
             }))
           );
         } else {
-          if (defTerm) setPaymentTermId(String(defTerm.id));
           setSalesperson(role === 'Sales' ? currentUser?.username || '' : salesUsers[0]?.username || '');
           if (searchParams?.customerId) {
             const c = cList.find(x => String(x.id) === String(searchParams.customerId));
             if (c) {
+              setContactIds(c.contacts.filter(x => x.is_main).map(x => x.id));
               setSiteAddress(c.address || '');
-              if (c.default_payment_term_id) setPaymentTermId(String(c.default_payment_term_id));
               if (c.salesperson) setSalesperson(c.salesperson);
             }
           }
@@ -190,8 +202,26 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
   }, [catalog]);
 
 
+  const itemOf = (l: EditorLine) => (l.catalog_item_code === 'CUSTOM' ? { uom: l.uom || 'set' } : catalogMap[l.catalog_item_code]);
+  const setLine = (idx: number, patch: Partial<EditorLine>) =>
+    setLines(prev => prev.map((x, i) => (i === idx ? { ...x, ...patch } : x)));
+
+  const itemLabel = (x: { name_kh: string; uom: string }) => `${x.name_kh} (${x.uom})`;
+  const itemGroups = CATEGORIES.map(cat => ({ label: cat, items: catalog.filter(x => x.category === cat).map(itemLabel) })).filter(g => g.items.length);
+  // A name from the list is that catalog item; anything else is an item typed by hand.
+  const handleItemText = (idx: number, text: string) => {
+    const found = catalog.find(x => itemLabel(x) === text);
+    if (found) {
+      if (found.code !== lines[idx].catalog_item_code) handleLineItemChange(idx, found.code);
+    } else if (lines[idx].catalog_item_code === 'CUSTOM') {
+      setLine(idx, { item_name: text });
+    } else {
+      setLine(idx, { catalog_item_code: 'CUSTOM', item_name: text, uom: 'set', unit_price: 0, width_mm: 0, height_mm: 0 });
+    }
+  };
+
   const calcBillable = (l: EditorLine) => {
-    const item = catalogMap[l.catalog_item_code];
+    const item = itemOf(l);
     if (!item) return l.quantity;
     if (item.uom === 'm²' && l.width_mm > 0 && l.height_mm > 0) {
       return Math.round(((l.width_mm * l.height_mm) / 1_000_000) * l.quantity * 100) / 100;
@@ -213,12 +243,21 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
   const handleCustomerChange = (val: string, list: SalesCustomer[] = customers) => {
     setCustomerId(val);
     const c = list.find(x => String(x.id) === val);
+    if (val !== customerId) {
+      setSavedContacts([]);
+      setContactIds(c ? c.contacts.filter(x => x.is_main).map(x => x.id) : []);
+    }
     if (c) {
-      if (c.default_payment_term_id) setPaymentTermId(String(c.default_payment_term_id));
       if (!siteAddress && c.address) setSiteAddress(c.address);
       if (role !== 'Sales' && c.salesperson) setSalesperson(c.salesperson);
     }
   };
+
+  const ownContacts = customers.find(x => String(x.id) === customerId)?.contacts || [];
+  const contactChoices: Array<DocumentContact & { removed?: boolean }> = [
+    ...ownContacts,
+    ...savedContacts.filter(p => !ownContacts.some(x => x.id === p.id)).map(p => ({ ...p, removed: true })),
+  ];
 
   const handleLineItemChange = (idx: number, code: string) => {
     const ci = catalogMap[code];
@@ -257,6 +296,14 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
       setError('Please select a customer.');
       return;
     }
+    if (!isEdit && contactChoices.length > 0 && contactIds.length === 0) {
+      setError('Tick at least one person in charge.');
+      return;
+    }
+    if (lines.some(l => l.catalog_item_code === 'CUSTOM' && !l.item_name?.trim())) {
+      setError('Enter a name for each item typed by hand.');
+      return;
+    }
     if (grandTotal <= 0) {
       setError('Add at least one line item with a price.');
       return;
@@ -265,14 +312,12 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
     try {
       const payload = {
         customer_id: Number(customerId),
+        contact_ids: contactIds,
         salesperson: salesperson || undefined,
-        payment_term_id: paymentTermId ? Number(paymentTermId) : null,
         quote_date: quoteDate,
         valid_until_date: validUntil,
         site_address: siteAddress,
         discount_percent: Number(discountPercent) || 0,
-        vat_enabled: vatPercent > 0,
-        vat_percent: vatPercent,
         notes,
         status: mode,
         lines,
@@ -311,7 +356,6 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
       expandable
       maxWidth="1120px"
       saving={saving}
-      error={error}
       submitText="Save Draft"
       submitVariant="success"
       onSubmit={e => {
@@ -336,7 +380,7 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
             label="Customer"
             required
             action={can('manage_customers') && (
-              <button type="button" onClick={() => setNewCustOpen(true)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: '12.5px', fontWeight: 600, color: 'var(--erp-primary)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <button type="button" onClick={() => setNewCustOpen(true)} style={{ background: 'none', border: '1px solid var(--erp-border)', borderRadius: '8px', padding: '3px 10px', cursor: 'pointer', fontSize: '12.5px', fontWeight: 600, color: 'var(--erp-primary)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                 <Plus size={13} /> Create new customer
               </button>
             )}
@@ -350,20 +394,35 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
               ))}
             </AppSelect>
           </FormField>
+          {customerId && (
+            <FormField
+              label="Person(s) in charge"
+              full
+              action={can('manage_customers') && (
+                <button type="button" onClick={() => setNewContactOpen(true)} style={{ background: 'none', border: '1px solid var(--erp-border)', borderRadius: '8px', padding: '3px 10px', cursor: 'pointer', fontSize: '12.5px', fontWeight: 600, color: 'var(--erp-primary)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <Plus size={13} /> Add contact
+                </button>
+              )}
+            >
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 24px', fontSize: '13.5px' }}>
+                {contactChoices.map(p => (
+                  <label key={p.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={contactIds.includes(p.id)}
+                      onChange={e => setContactIds(ids => (e.target.checked ? [...ids, p.id] : ids.filter(id => id !== p.id)))}
+                    />
+                    {contactText(p)}{p.removed ? ' – removed from customer' : ''}
+                  </label>
+                ))}
+              </div>
+            </FormField>
+          )}
           <FormField label="Salesperson">
-            <AppSelect value={salesperson} onChange={e => setSalesperson(e.target.value)}>
+            <AppSelect value={salesperson} placeholder="Select salesperson" onChange={e => setSalesperson(e.target.value)}>
               {salesUsers.map(u => (
                 <option key={u.username} value={u.username}>
                   {u.full_name}
-                </option>
-              ))}
-            </AppSelect>
-          </FormField>
-          <FormField label="Payment term">
-            <AppSelect value={paymentTermId} onChange={e => setPaymentTermId(e.target.value)}>
-              {terms.map(t => (
-                <option key={t.id} value={t.id}>
-                  {t.name_en}
                 </option>
               ))}
             </AppSelect>
@@ -375,7 +434,7 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
             <DatePicker value={validUntil} onChange={setValidUntil} />
           </FormField>
           <FormField label="Delivery address" full>
-            <Textarea rows={3} className="resize-y" value={siteAddress} onChange={e => setSiteAddress(e.target.value)} />
+            <Textarea rows={3} className="resize-y" value={siteAddress} placeholder="Enter site address" onChange={e => setSiteAddress(e.target.value)} />
           </FormField>
 
 
@@ -386,11 +445,12 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
                 <Plus size={14} /> Add line
               </Button>
             </div>
-            <div style={{ overflowX: 'auto' }}>
+            <div className="erp-scroll" style={{ overflow: 'auto', maxHeight: 320 }}>
               <table className="erp-table">
                 <thead>
                   <tr>
                     <th style={{ minWidth: '240px' }}>Item</th>
+                    <th>Unit</th>
                     <th style={{ minWidth: '150px' }}>Spec / colour / glass</th>
                     <th>W / Length (mm)</th>
                     <th>H (mm)</th>
@@ -403,33 +463,34 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
                 </thead>
                 <tbody>
                   {lines.map((l, idx) => {
-                    const ci = catalogMap[l.catalog_item_code];
+                    const ci = itemOf(l);
                     const dimW = ci?.uom === 'm²' || ci?.uom === 'm';
                     const dimH = ci?.uom === 'm²';
                     return (
                       <tr key={idx}>
                         <td>
-                          <AppSelect value={l.catalog_item_code} onChange={e => handleLineItemChange(idx, e.target.value)}>
-                            {CATEGORIES.map(cat => {
-                              const catItems = catalog.filter(x => x.category === cat);
-                              if (!catItems.length) return null;
-                              return (
-                                <optgroup key={cat} label={cat}>
-                                  {catItems.map(x => (
-                                    <option key={x.code} value={x.code}>
-                                      {x.name_kh} ({x.uom})
-                                    </option>
-                                  ))}
-                                </optgroup>
-                              );
-                            })}
-                          </AppSelect>
+                          <Combobox
+                            value={catalogMap[l.catalog_item_code] ? itemLabel(catalogMap[l.catalog_item_code]) : l.item_name || ''}
+                            onValueChange={text => handleItemText(idx, text)}
+                            groups={itemGroups}
+                            aria-label={`Line ${idx + 1} item`}
+                            placeholder="Select or type an item"
+                          />
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          {l.catalog_item_code === 'CUSTOM' ? (
+                            <AppSelect className="w-24" value={l.uom || 'set'} onChange={e => setLine(idx, { uom: e.target.value })}>
+                              {['m²', 'm', 'set', 'lot'].map(u => <option key={u} value={u}>{u}</option>)}
+                            </AppSelect>
+                          ) : (
+                            ci?.uom || ''
+                          )}
                         </td>
                         <td>
-                          <Input value={l.note} onChange={e => setLines(prev => prev.map((x, i) => (i === idx ? { ...x, note: e.target.value } : x)))} />
+                          <Input value={l.note} aria-label={`Line ${idx + 1} spec, colour or glass`} placeholder="Enter colour, glass or spec" onChange={e => setLines(prev => prev.map((x, i) => (i === idx ? { ...x, note: e.target.value } : x)))} />
                         </td>
-                        <td>{input(idx, 'width_mm', { min: 0, disabled: !dimW, className: 'w-24', value: dimW ? l.width_mm || '' : '' }, n => Math.max(0, n))}</td>
-                        <td>{input(idx, 'height_mm', { min: 0, disabled: !dimH, className: 'w-24', value: dimH ? l.height_mm || '' : '' }, n => Math.max(0, n))}</td>
+                        <td>{input(idx, 'width_mm', { min: 0, disabled: !dimW, 'aria-label': `Line ${idx + 1} width or length (mm)`, placeholder: dimW ? 'Width (mm)' : undefined, className: 'w-24', value: dimW ? l.width_mm || '' : '' }, n => Math.max(0, n))}</td>
+                        <td>{input(idx, 'height_mm', { min: 0, disabled: !dimH, 'aria-label': `Line ${idx + 1} height (mm)`, placeholder: dimH ? 'Height (mm)' : undefined, className: 'w-24', value: dimH ? l.height_mm || '' : '' }, n => Math.max(0, n))}</td>
                         <td>{input(idx, 'quantity', { min: 1, className: 'w-20', value: l.quantity }, n => Math.max(1, n || 1))}</td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                           {calcBillable(l)} {ci?.uom || ''}
@@ -459,7 +520,6 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
           <div className="col-span-full" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px 28px' }}>
             {([
               ['Discount (%)', discountPercent, setDiscountPercent],
-              ['VAT rate (%)', vatPercent, setVatPercent],
             ] as const).map(([label, value, set]) => (
               <label key={label} style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', fontWeight: 600 }}>
                 {label}
@@ -478,39 +538,50 @@ export const QuotationFormDialog: React.FC<Props> = ({ onClose, onSaved, quotati
             {[
               ['Subtotal', fmtMoney(subtotal), undefined],
               [`Discount (${discountPercent}%)`, `−${fmtMoney(discAmt)}`, discAmt > 0 ? '#dc2626' : undefined],
-              [`VAT (${vatPercent}%)`, fmtMoney(vatAmt), undefined],
+              ...(vatPercent > 0 ? [[`VAT (${vatPercent}%)`, fmtMoney(vatAmt), undefined] as const] : []),
             ].map(([label, value, color]) => (
               <div key={label} style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span>{label}</span>
-                <b style={{ color }}>{value}</b>
+                <span style={{ color }}>{value}</span>
               </div>
             ))}
             <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--erp-border)', paddingTop: '10px', fontWeight: 800, fontSize: '16px' }}>
               <span>Grand total</span>
-              <span>{fmtMoney(grandTotal)}</span>
+              <span style={{ fontWeight: 400 }}>{fmtMoney(grandTotal)}</span>
             </div>
           </div>
         </>
       )}
     </FormDialog>
+      {newContactOpen && (
+        <ContactFormDialog
+          customerId={customerId}
+          onClose={() => setNewContactOpen(false)}
+          onSaved={contact => {
+            setCustomers(prev => prev.map(c => (String(c.id) === customerId
+              ? { ...c, contacts: [...c.contacts.map(x => (contact.is_main ? { ...x, is_main: false } : x)), contact] }
+              : c)));
+            setContactIds(ids => [...ids, contact.id]);
+          }}
+        />
+      )}
       <FormDialog
         isOpen={newCustOpen}
         onClose={() => setNewCustOpen(false)}
         title="New Customer"
         columns={1}
         saving={newCustSaving}
-        error={newCustError}
         submitText="Create Customer"
         onSubmit={handleCreateCustomer}
       >
-        <FormField label="Contact name" required>
-          <Input value={newCust.name} onChange={e => setNewCust(p => ({ ...p, name: e.target.value }))} />
+        <FormField label="Company" required>
+          <Input value={newCust.company} placeholder="Enter company name" onChange={e => setNewCust(p => ({ ...p, company: e.target.value }))} />
         </FormField>
-        <FormField label="Company">
-          <Input value={newCust.company} onChange={e => setNewCust(p => ({ ...p, company: e.target.value }))} />
+        <FormField label="Contact person" required>
+          <Input value={newCust.name} placeholder="Enter contact person's name" onChange={e => setNewCust(p => ({ ...p, name: e.target.value }))} />
         </FormField>
         <FormField label="Phone" required>
-          <Input value={newCust.phone} onChange={e => setNewCust(p => ({ ...p, phone: e.target.value }))} />
+          <Input value={newCust.phone} placeholder="Enter phone number" onChange={e => setNewCust(p => ({ ...p, phone: e.target.value }))} />
         </FormField>
       </FormDialog>
     </>

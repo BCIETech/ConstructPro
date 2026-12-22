@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 type Hit = { id: number; label: string; sub: string; to: string };
 type Result = { customers: Hit[]; quotations: Hit[]; orders: Hit[]; invoices: Hit[] };
 const GROUPS: Array<[keyof Result, string]> = [
-  ['customers', 'Customers'], ['quotations', 'Quotations'], ['orders', 'Sales orders'], ['invoices', 'Invoices'],
+  ['customers', 'Customers'], ['quotations', 'Quotations'], ['orders', 'Sales orders'], ['invoices', 'Payments'],
 ];
 
 export const GlobalSearch: React.FC = () => {
@@ -35,7 +35,7 @@ export const GlobalSearch: React.FC = () => {
   return (
     <div ref={box} style={{ position: 'relative', width: '300px' }}>
       <Search size={15} style={{ position: 'absolute', left: 12, top: 12, color: 'var(--erp-text-light)' }} />
-      <Input className="erp-input" style={{ paddingLeft: 36 }} placeholder="Search customer, quote, order, invoice, PO…" value={q}
+      <Input className="erp-input" style={{ paddingLeft: 36 }} placeholder="Search customer, quote, order, payment, PO…" value={q}
         onChange={e => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} />
       {open && q.trim().length >= 2 && (
         <div style={{ position: 'absolute', top: 46, left: 0, width: '380px', maxHeight: '420px', overflowY: 'auto', zIndex: 10000,
@@ -50,7 +50,7 @@ export const GlobalSearch: React.FC = () => {
                     onMouseDown={() => { setOpen(false); setQ(''); navigate({ to: h.to }); }}
                     onMouseEnter={e => (e.currentTarget.style.background = 'var(--erp-surface-hover)')}
                     onMouseLeave={e => (e.currentTarget.style.background = '')}>
-                    <div style={{ fontWeight: 600, fontSize: 14 }}>{h.label}</div>
+                    <div style={{ fontSize: 14 }}>{h.label}</div>
                     <div style={{ fontSize: 12, color: 'var(--erp-text-muted)' }}>{h.sub}</div>
                   </div>
                 ))}

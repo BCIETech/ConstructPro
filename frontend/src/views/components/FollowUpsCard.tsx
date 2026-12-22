@@ -26,7 +26,7 @@ export const FollowUpsCard: React.FC = () => {
         <div style={{ fontWeight: 700, marginBottom: 6 }}>Follow-ups due</div>
         {d.followups.length === 0 ? empty : d.followups.map(f => (
           <div key={f.id} style={row}>
-            <div><Link to={`/customers/${f.customer_id}`} style={{ fontWeight: 600, color: 'var(--erp-primary)' }}>{f.customer_name}</Link><div style={{ color: 'var(--erp-text-muted)' }}>{f.kind}: {f.note}</div></div>
+            <div><Link to={`/customers/${f.customer_id}`} style={{ color: 'var(--erp-primary)' }}>{f.customer_name}</Link><div style={{ color: 'var(--erp-text-muted)' }}>{f.kind}: {f.note}</div></div>
             <div style={{ color: f.days_overdue ? '#dc2626' : undefined, whiteSpace: 'nowrap' }}>{f.days_overdue ? `${f.days_overdue} d late` : f.follow_up_date}</div>
           </div>
         ))}
@@ -35,7 +35,7 @@ export const FollowUpsCard: React.FC = () => {
         <div style={{ fontWeight: 700, marginBottom: 6 }}>Quotes waiting for an answer</div>
         {d.quotes_waiting.length === 0 ? empty : d.quotes_waiting.map(q => (
           <div key={q.id} style={row}>
-            <div><Link to={`/quotations/${q.id}`} style={{ fontWeight: 600, color: 'var(--erp-primary)' }}>{q.quotation_number}</Link><div style={{ color: 'var(--erp-text-muted)' }}>{q.customer_name}</div></div>
+            <div><Link to={`/quotations/${q.id}`} style={{ color: 'var(--erp-primary)' }}>{q.quotation_number}</Link><div style={{ color: 'var(--erp-text-muted)' }}>{q.customer_name}</div></div>
             <div style={{ textAlign: 'right' }}>{fmtMoney(q.total)}<div style={{ color: 'var(--erp-text-muted)' }}>{q.days_waiting} d ago</div></div>
           </div>
         ))}
@@ -44,7 +44,7 @@ export const FollowUpsCard: React.FC = () => {
         <div style={{ fontWeight: 700, marginBottom: 6 }}>Quotes expiring soon</div>
         {d.quotes_expiring.length === 0 ? empty : d.quotes_expiring.map(q => (
           <div key={q.id} style={row}>
-            <div><Link to={`/quotations/${q.id}`} style={{ fontWeight: 600, color: 'var(--erp-primary)' }}>{q.quotation_number}</Link><div style={{ color: 'var(--erp-text-muted)' }}>{q.customer_name}</div></div>
+            <div><Link to={`/quotations/${q.id}`} style={{ color: 'var(--erp-primary)' }}>{q.quotation_number}</Link><div style={{ color: 'var(--erp-text-muted)' }}>{q.customer_name}</div></div>
             <div style={{ textAlign: 'right', color: q.days_to_expiry < 0 ? '#dc2626' : '#d97706' }}>{fmtMoney(q.total)}<div>{q.days_to_expiry < 0 ? `expired ${-q.days_to_expiry} d ago` : `${q.days_to_expiry} d left`}</div></div>
           </div>
         ))}

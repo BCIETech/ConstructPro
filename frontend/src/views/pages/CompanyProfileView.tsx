@@ -1,9 +1,10 @@
+import { useErrorToast } from '../../lib/notify';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Building2,
   Save,
   CheckCircle2,
-  AlertCircle,
+  
 } from 'lucide-react';
 import { api } from '../../controllers/apiClient';
 import type { CompanyProfile } from '../../models/types';
@@ -30,6 +31,7 @@ export const CompanyProfileView: React.FC = () => {
   const [isSavingProfile, setIsSavingProfile] = useState<boolean>(false);
   const [profileSuccessMsg, setProfileSuccessMsg] = useState<string | null>(null);
   const [profileErrorMsg, setProfileErrorMsg] = useState<string | null>(null);
+  useErrorToast(profileErrorMsg, setProfileErrorMsg);
 
   const loadCompanyProfile = useCallback(async () => {
     setIsLoadingProfile(true);
@@ -147,7 +149,7 @@ export const CompanyProfileView: React.FC = () => {
               Company Profile
             </div>
             <div style={{ fontSize: '12.5px', color: 'var(--erp-text-muted)', marginTop: '2px' }}>
-              Printed on every quotation, delivery note, invoice and receipt
+              Printed on every quotation, delivery note and receipt
             </div>
           </div>
 
@@ -170,12 +172,6 @@ export const CompanyProfileView: React.FC = () => {
             </div>
           )}
 
-          {profileErrorMsg && (
-            <div style={{ color: '#b91c1c', fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <AlertCircle size={14} />
-              <span>{profileErrorMsg}</span>
-            </div>
-          )}
 
           {isLoadingProfile ? (
             <div style={{ padding: '60px 16px', textAlign: 'center', color: 'var(--erp-text-muted)', fontSize: '13px' }}>
@@ -195,7 +191,7 @@ export const CompanyProfileView: React.FC = () => {
                       type="text"
                       className="erp-input"
                       style={{ fontFamily: "'Kantumruy Pro Variable', 'Siemreap', sans-serif" }}
-                      value={companyProfile.company_name_kh}
+                      value={companyProfile.company_name_kh} placeholder="បញ្ចូលឈ្មោះក្រុមហ៊ុន"
                       onChange={e => setCompanyProfile(prev => ({ ...prev, company_name_kh: e.target.value }))}
                     />
                   </div>
@@ -205,7 +201,7 @@ export const CompanyProfileView: React.FC = () => {
                     <Input
                       type="text"
                       className="erp-input"
-                      value={companyProfile.company_name_en}
+                      value={companyProfile.company_name_en} placeholder="Enter company name in English"
                       onChange={e => setCompanyProfile(prev => ({ ...prev, company_name_en: e.target.value }))}
                     />
                   </div>
@@ -215,7 +211,7 @@ export const CompanyProfileView: React.FC = () => {
                     <Input
                       type="text"
                       className="erp-input"
-                      value={companyProfile.address}
+                      value={companyProfile.address} placeholder="Enter company address"
                       onChange={e => setCompanyProfile(prev => ({ ...prev, address: e.target.value }))}
                     />
                   </div>
@@ -225,7 +221,7 @@ export const CompanyProfileView: React.FC = () => {
                     <Input
                       type="text"
                       className="erp-input"
-                      value={companyProfile.phone}
+                      value={companyProfile.phone} placeholder="Enter phone number"
                       onChange={e => setCompanyProfile(prev => ({ ...prev, phone: e.target.value }))}
                     />
                   </div>
@@ -235,7 +231,7 @@ export const CompanyProfileView: React.FC = () => {
                     <Input
                       type="text"
                       className="erp-input"
-                      value={companyProfile.telegram}
+                      value={companyProfile.telegram} placeholder="Enter Telegram username"
                       onChange={e => setCompanyProfile(prev => ({ ...prev, telegram: e.target.value }))}
                     />
                   </div>
@@ -245,7 +241,7 @@ export const CompanyProfileView: React.FC = () => {
                     <Input
                       type="text"
                       className="erp-input"
-                      value={companyProfile.vat_tin}
+                      value={companyProfile.vat_tin} placeholder="Enter VAT TIN"
                       onChange={e => setCompanyProfile(prev => ({ ...prev, vat_tin: e.target.value }))}
                     />
                   </div>
@@ -265,7 +261,7 @@ export const CompanyProfileView: React.FC = () => {
                     <Input
                       type="text"
                       className="erp-input"
-                      value={companyProfile.bank_name}
+                      value={companyProfile.bank_name} placeholder="Enter bank name"
                       onChange={e => setCompanyProfile(prev => ({ ...prev, bank_name: e.target.value }))}
                     />
                   </div>
@@ -275,7 +271,7 @@ export const CompanyProfileView: React.FC = () => {
                     <Input
                       type="text"
                       className="erp-input"
-                      value={companyProfile.account_name}
+                      value={companyProfile.account_name} placeholder="Enter account holder name"
                       onChange={e => setCompanyProfile(prev => ({ ...prev, account_name: e.target.value }))}
                     />
                   </div>
@@ -285,7 +281,7 @@ export const CompanyProfileView: React.FC = () => {
                     <Input
                       type="text"
                       className="erp-input"
-                      value={companyProfile.account_number}
+                      value={companyProfile.account_number} placeholder="Enter account number"
                       onChange={e => setCompanyProfile(prev => ({ ...prev, account_number: e.target.value }))}
                     />
                   </div>
@@ -305,7 +301,7 @@ export const CompanyProfileView: React.FC = () => {
                     <Input
                       type="text"
                       className="erp-input"
-                      value={companyProfile.doc_numbering_quotation}
+                      value={companyProfile.doc_numbering_quotation} placeholder="Enter quotation number format"
                       onChange={e => setCompanyProfile(prev => ({ ...prev, doc_numbering_quotation: e.target.value }))}
                     />
                   </div>
@@ -315,7 +311,7 @@ export const CompanyProfileView: React.FC = () => {
                     <Input
                       type="text"
                       className="erp-input"
-                      value={companyProfile.doc_numbering_sales_order}
+                      value={companyProfile.doc_numbering_sales_order} placeholder="Enter sales order number format"
                       onChange={e => setCompanyProfile(prev => ({ ...prev, doc_numbering_sales_order: e.target.value }))}
                     />
                   </div>
@@ -325,18 +321,8 @@ export const CompanyProfileView: React.FC = () => {
                     <Input
                       type="text"
                       className="erp-input"
-                      value={companyProfile.doc_numbering_delivery_note}
+                      value={companyProfile.doc_numbering_delivery_note} placeholder="Enter delivery note number format"
                       onChange={e => setCompanyProfile(prev => ({ ...prev, doc_numbering_delivery_note: e.target.value }))}
-                    />
-                  </div>
-
-                  <div className="erp-form-group">
-                    <label className="erp-form-label">Invoice</label>
-                    <Input
-                      type="text"
-                      className="erp-input"
-                      value={companyProfile.doc_numbering_invoice}
-                      onChange={e => setCompanyProfile(prev => ({ ...prev, doc_numbering_invoice: e.target.value }))}
                     />
                   </div>
 
@@ -345,67 +331,11 @@ export const CompanyProfileView: React.FC = () => {
                     <Input
                       type="text"
                       className="erp-input"
-                      value={companyProfile.doc_numbering_receipt}
+                      value={companyProfile.doc_numbering_receipt} placeholder="Enter receipt number format"
                       onChange={e => setCompanyProfile(prev => ({ ...prev, doc_numbering_receipt: e.target.value }))}
                     />
                   </div>
                 </div>
-              </div>
-
-              <div style={{ height: '1px', backgroundColor: 'var(--erp-border)' }} />
-
-              {/* Section 4: Payment rating rule */}
-              <div>
-                <span style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--erp-text-main)', display: 'block', marginBottom: '12px' }}>
-                  Payment rating rule
-                </span>
-
-                <table className="erp-table" style={{ width: '100%', fontSize: '12.5px' }}>
-                  <thead>
-                    <tr>
-                      <th style={{ width: '12%' }}>Grade</th>
-                      <th style={{ width: '28%' }}>Classification</th>
-                      <th style={{ width: '60%' }}>Criteria / Behavior</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>
-                        <span style={{ fontWeight: 700, color: '#16a34a' }}>A</span>
-                      </td>
-                      <td style={{ fontWeight: 500 }}>Excellent</td>
-                      <td style={{ color: 'var(--erp-text-muted)' }}>Always pays on time</td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <span style={{ fontWeight: 700, color: '#2563eb' }}>B</span>
-                      </td>
-                      <td style={{ fontWeight: 500 }}>Good</td>
-                      <td style={{ color: 'var(--erp-text-muted)' }}>Slightly late (1–15 days)</td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <span style={{ fontWeight: 700, color: '#d97706' }}>C</span>
-                      </td>
-                      <td style={{ fontWeight: 500 }}>Watch</td>
-                      <td style={{ color: 'var(--erp-text-muted)' }}>Late 16–30 days</td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <span style={{ fontWeight: 700, color: '#dc2626' }}>D</span>
-                      </td>
-                      <td style={{ fontWeight: 500 }}>High risk</td>
-                      <td style={{ color: 'var(--erp-text-muted)' }}>More than 30 days late</td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <span style={{ fontWeight: 700, color: 'var(--erp-text-muted)' }}>New</span>
-                      </td>
-                      <td style={{ fontWeight: 500 }}>New customer</td>
-                      <td style={{ color: 'var(--erp-text-muted)' }}>No payment history yet</td>
-                    </tr>
-                  </tbody>
-                </table>
               </div>
             </div>
           )}

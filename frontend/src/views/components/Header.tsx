@@ -23,10 +23,9 @@ function getBreadcrumb(path: string, role: UserRole): { parent?: { label: string
   if (path.startsWith('/production')) return { title: role === 'Project Manager' ? 'Production Board' : 'Production Status' };
   if (path.startsWith('/deliveries/')) return { parent: { label: 'Delivery Notes', to: '/deliveries' }, title: 'Delivery Note' };
   if (path.startsWith('/deliveries')) return { title: 'Delivery Notes' };
-  if (path.startsWith('/invoices/')) return { parent: { label: 'Invoices', to: '/invoices' }, title: 'Invoice' };
-  if (path.startsWith('/invoices')) return { title: role === 'Sales' ? 'Customer Invoices' : 'Invoices' };
+  if (path.startsWith('/invoices/')) return { parent: { label: 'Receipts', to: '/payments' }, title: 'Payment' };
+  if (path.startsWith('/invoices')) return { title: 'Receipts' };
   if (path.startsWith('/payments')) return { title: 'Receipts' };
-  if (path.startsWith('/settings/payment-terms')) return { title: 'Payment Terms' };
   if (path.startsWith('/settings/company-profile')) return { title: 'Company Profile' };
   if (role === 'Sales') return { title: 'Report' };
   return { title: 'Dashboard' };

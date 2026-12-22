@@ -22,7 +22,6 @@ import { SalesOrderDetailView } from './views/pages/phase1/SalesOrderDetailView'
 import { ProductionBoardView } from './views/pages/phase1/ProductionBoardView';
 import { DeliveryNotesView } from './views/pages/phase1/DeliveryNotesView';
 import { DeliveryNoteDetailView } from './views/pages/phase1/DeliveryNoteDetailView';
-import { InvoicesView } from './views/pages/phase1/InvoicesView';
 import { InvoiceDetailView } from './views/pages/phase1/InvoiceDetailView';
 import { PaymentsView } from './views/pages/phase1/PaymentsView';
 import { PaymentTermsView } from './views/pages/PaymentTermsView';
@@ -147,7 +146,7 @@ const deliveryDetailRoute = createRoute({
 const invoicesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/invoices',
-  component: InvoicesView,
+  component: PaymentsView,
 });
 
 const invoiceDetailRoute = createRoute({
@@ -177,7 +176,7 @@ const companyProfileRoute = createRoute({
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings',
-  component: () => <Navigate to="/settings/payment-terms" replace />,
+  component: () => <Navigate to="/settings/company-profile" replace />,
 });
 
 const routeTree = rootRoute.addChildren([

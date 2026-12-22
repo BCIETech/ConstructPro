@@ -35,7 +35,7 @@ export const QuotationsView: React.FC = () => {
     transport_cost: '' as unknown as number,
     installation_cost: '' as unknown as number,
     discount_amount: '' as unknown as number,
-    tax_percent: '' as unknown as number,
+    tax_percent: 0,
     valid_until: '',
     notes: '',
   };
@@ -52,8 +52,7 @@ export const QuotationsView: React.FC = () => {
     (Number(newQuote.installation_cost) || 0);
 
   const afterDiscount = Math.max(0, subtotal - (Number(newQuote.discount_amount) || 0));
-  const taxAmount = afterDiscount * ((Number(newQuote.tax_percent) || 0) / 100);
-  const totalAmount = afterDiscount + taxAmount;
+  const totalAmount = afterDiscount;
   const directCosts = (Number(newQuote.material_cost) || 0) + (Number(newQuote.transport_cost) || 0);
   const projectedProfit = Math.max(0, totalAmount - directCosts);
 
@@ -77,7 +76,6 @@ export const QuotationsView: React.FC = () => {
       transport_cost: Number(newQuote.transport_cost) || 0,
       installation_cost: Number(newQuote.installation_cost) || 0,
       discount_amount: Number(newQuote.discount_amount) || 0,
-      tax_percent: Number(newQuote.tax_percent) || 0,
     });
     if (success) {
       setNewQuote(emptyQuote);
@@ -306,17 +304,6 @@ export const QuotationsView: React.FC = () => {
                   onChange={e => setNewQuote({ ...newQuote, discount_amount: e.target.value === '' ? ('' as any) : Number(e.target.value) })}
                 />
               </div>
-
-              <div className="erp-form-group">
-                <label className="erp-form-label">Tax Rate (%)</label>
-                <Input
-                  type="number"
-                  placeholder="Tax Rate"
-                  className="erp-input"
-                  value={newQuote.tax_percent ?? ''}
-                  onChange={e => setNewQuote({ ...newQuote, tax_percent: e.target.value === '' ? ('' as any) : Number(e.target.value) })}
-                />
-              </div>
             </div>
 
             {/* Live Calculation Preview */}
@@ -326,7 +313,7 @@ export const QuotationsView: React.FC = () => {
                 <strong>${subtotal.toLocaleString()}</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>Total Quotation Price (inc. Tax):</span>
+                <span>Total Quotation Price:</span>
                 <strong style={{ color: 'var(--erp-primary)' }}>${totalAmount.toLocaleString()}</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>

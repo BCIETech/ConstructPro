@@ -17,7 +17,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { api } from '../../controllers/apiClient';
-import type { Project, Customer, ProjectStatus, Quotation, QuotationFormData, PaymentTerm } from '../../models/types';
+import type { Project, Customer, ProjectStatus, Quotation, QuotationFormData } from '../../models/types';
 import { calculateProjectDuration } from '../../controllers/useSalesController';
 import { Modal } from '../components/Modal';
 import { StatusBadge } from '../components/StatusBadge';
@@ -101,13 +101,6 @@ export const SaleDetailView: React.FC = () => {
     notes: '',
   });
   const [quoteErrors, setQuoteErrors] = useState<Record<string, string>>({});
-  const [availablePaymentTerms, setAvailablePaymentTerms] = useState<PaymentTerm[]>([]);
-
-  useEffect(() => {
-    api.get<PaymentTerm[]>('/settings/payment-terms')
-      .then(res => setAvailablePaymentTerms(Array.isArray(res) ? res : []))
-      .catch(() => {});
-  }, []);
 
   const loadQuotation = useCallback(async () => {
     if (!projectId) return;
@@ -202,7 +195,6 @@ export const SaleDetailView: React.FC = () => {
         transport_cost: Number(quoteForm.transport_cost) || 0,
         installation_cost: Number(quoteForm.installation_cost) || 0,
         discount_amount: Number(quoteForm.discount_amount) || 0,
-        tax_percent: Number(quoteForm.tax_percent) || 0,
         valid_until: quoteForm.valid_until ? new Date(quoteForm.valid_until).toISOString() : null,
         notes: quoteForm.notes || '',
       };
@@ -1639,7 +1631,7 @@ export const SaleDetailView: React.FC = () => {
                 <option value="Contract">Contract</option>
                 <option value="Drawing">Drawing</option>
                 <option value="Specification">Specification</option>
-                <option value="Invoice">Invoice</option>
+                <option value="Receipt">Receipt</option>
                 <option value="Photo">Photo</option>
                 <option value="Report">Report</option>
                 <option value="General">General</option>
@@ -1879,19 +1871,6 @@ export const SaleDetailView: React.FC = () => {
                   onChange={e => setQuoteForm(prev => ({ ...prev, discount_amount: e.target.value as any }))}
                 />
               </div>
-
-              <div className="erp-form-group">
-                <label className="erp-form-label">Tax Rate (%)</label>
-                <Input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="100"
-                  className="erp-input"
-                  value={quoteForm.tax_percent}
-                  onChange={e => setQuoteForm(prev => ({ ...prev, tax_percent: e.target.value as any }))}
-                />
-              </div>
             </div>
 
             {/* Dynamic Live Cost Summary */}
@@ -1901,7 +1880,7 @@ export const SaleDetailView: React.FC = () => {
               const trn = Number(quoteForm.transport_cost) || 0;
               const ins = Number(quoteForm.installation_cost) || 0;
               const disc = Number(quoteForm.discount_amount) || 0;
-              const taxRate = Number(quoteForm.tax_percent) || 0;
+              const taxRate = quotation?.tax_percent || 0; // kept from old documents only
 
               const sub = mat + lab + trn + ins;
               const afterDisc = Math.max(0, sub - disc);
@@ -1944,29 +1923,6 @@ export const SaleDetailView: React.FC = () => {
             <div className="erp-form-group">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                 <label className="erp-form-label" style={{ margin: 0 }}>Terms, Scope & Payment Conditions</label>
-                {availablePaymentTerms.length > 0 && (
-                  <AppSelect
-                    style={{ height: '26px', fontSize: '11.5px', maxWidth: '320px', padding: '0 8px' }}
-                    value=""
-                    onChange={e => {
-                      const selected = availablePaymentTerms.find(t => t.id === Number(e.target.value));
-                      if (selected) {
-                        const milestoneStr = (selected.milestones || [])
-                          .map(m => `• ${m.milestone}: ${m.percent}% (${m.trigger}, Due: ${m.due})`)
-                          .join('\n');
-                        const termText = `${selected.name_en}${selected.name_kh ? ` (${selected.name_kh})` : ''}\n${milestoneStr}\nWarranty: 2 years standard on aluminium frames & accessories.`;
-                        setQuoteForm(prev => ({ ...prev, notes: termText }));
-                      }
-                    }}
-                  >
-                    <option value="" disabled>Load from Payment Term template...</option>
-                    {availablePaymentTerms.map(t => (
-                      <option key={t.id} value={t.id}>
-                        {t.name_en} {t.name_kh ? `(${t.name_kh})` : ''}
-                      </option>
-                    ))}
-                  </AppSelect>
-                )}
               </div>
               <Textarea
                 className="erp-input"

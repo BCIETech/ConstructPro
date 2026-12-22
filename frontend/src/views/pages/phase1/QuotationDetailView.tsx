@@ -1,16 +1,15 @@
+import { useErrorToast } from '../../../lib/notify';
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { Printer, Check, Edit3, RefreshCw, XCircle, ArrowRight } from 'lucide-react';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
-import { PaymentRatingBadge } from '../../components/PaymentRatingBadge';
 import { PrintDocumentModal } from '../../components/PrintDocumentModal';
 import { FormDialog, FormField } from '../../components/FormDialog';
 import { QuotationFormDialog } from '../../components/QuotationFormDialog';
-import { addDaysYmd, milestoneDueText, fmtDate, fmtMoney, quoteStatusLabel, todayYmd } from '../../../models/salesPhase1';
+import { contactText, addDaysYmd, fmtDate, fmtMoney, quoteStatusLabel, todayYmd } from '../../../models/salesPhase1';
 import type { SalesQuotation } from '../../../models/salesPhase1';
-import type { PaymentTerm } from '../../../models/types';
 
 import { AppSelect } from '@/components/ui/app-select';
 import { Input } from '@/components/ui/input';
@@ -21,9 +20,9 @@ export const QuotationDetailView: React.FC = () => {
   const { can, role, refreshNavCounts } = useAuth();
 
   const [quote, setQuote] = useState<SalesQuotation | null>(null);
-  const [terms, setTerms] = useState<PaymentTerm[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useErrorToast(quote ? error : null, setError);
   const [printOpen, setPrintOpen] = useState(false);
   const [editor, setEditor] = useState<{ edit?: boolean; revise?: boolean } | null>(null);
 
@@ -33,21 +32,16 @@ export const QuotationDetailView: React.FC = () => {
 
   // Convert modal
   const [convertOpen, setConvertOpen] = useState(false);
+  const [cost, setCost] = useState('');
   const [poNumber, setPoNumber] = useState('');
   const [reqDelivDate, setReqDelivDate] = useState(addDaysYmd(todayYmd(), 14));
-  const [forceUpfront, setForceUpfront] = useState(true);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [q, tList] = await Promise.all([
-        api.get<SalesQuotation>(`/sales-quotations/${quotationId}`),
-        api.get<PaymentTerm[]>('/settings/payment-terms'),
-      ]);
-      setQuote(q);
-      setTerms(tList);
+      setQuote(await api.get<SalesQuotation>(`/sales-quotations/${quotationId}`));
     } catch (e: any) {
       setError(e.message || 'Quotation not found.');
     } finally {
@@ -79,12 +73,10 @@ export const QuotationDetailView: React.FC = () => {
     setError(null);
     try {
       if (quote.status === 'Sent') await api.post(`/sales-quotations/${quote.id}/approve`, {});
-      const risky = quote.customer_rating === 'C' || quote.customer_rating === 'D';
-      const upfrontTerm = terms.find(t => t.name_en.toLowerCase().includes('100%'));
       const res = await api.post<{ sales_order_id: number }>(`/sales-quotations/${quote.id}/convert`, {
         requested_delivery_date: reqDelivDate,
-        override_payment_term_id: risky && forceUpfront && upfrontTerm ? upfrontTerm.id : null,
         customer_po_number: poNumber.trim() || null,
+        total_cost: role === 'Owner' && cost.trim() !== '' ? Number(cost) : null,
       });
       setConvertOpen(false);
       await refreshNavCounts();
@@ -104,7 +96,6 @@ export const QuotationDetailView: React.FC = () => {
   }
 
   const st = quote.status;
-  const isRisky = quote.customer_rating === 'C' || quote.customer_rating === 'D';
 
   return (
     <div className="erp-content" style={{ display: 'block', padding: '20px 24px 36px', overflowY: 'auto', flex: 1 }}>
@@ -112,7 +103,7 @@ export const QuotationDetailView: React.FC = () => {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <h1 style={{ fontSize: '21px', fontWeight: 700 }}>Quotation {quote.quotation_number}</h1>
-            {quote.version > 1 && <span className="erp-badge erp-badge-draft">v{quote.version}</span>}
+            {quote.version > 1 && <span className="erp-badge erp-badge-draft" style={{ fontWeight: 400 }}>v{quote.version}</span>}
             <StatusBadge status={quoteStatusLabel(st)} />
           </div>
         </div>
@@ -174,7 +165,7 @@ export const QuotationDetailView: React.FC = () => {
                 </button>
               )}
               {st === 'Approved' && (
-                <button type="button" className="erp-btn" style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', color: '#ffffff' }} disabled={busy} onClick={() => { setError(null); setConvertOpen(true); }}>
+                <button type="button" className="erp-btn" style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', color: '#ffffff' }} disabled={busy} onClick={() => { setError(null); setCost(''); setConvertOpen(true); }}>
                   Convert to Order <ArrowRight size={14} />
                 </button>
               )}
@@ -201,29 +192,6 @@ export const QuotationDetailView: React.FC = () => {
         />
       )}
 
-      {error && <div style={{ marginBottom: '12px', color: 'var(--erp-text-error)', fontWeight: 600 }}>{error}</div>}
-
-      {isRisky && st !== 'Converted' && st !== 'Rejected' && (
-        <div
-          style={{
-            marginBottom: '16px',
-            padding: '10px 12px',
-            borderRadius: '10px',
-            backgroundColor: '#fef2f2',
-            border: '1px solid #fecaca',
-            color: '#991b1b',
-            display: 'flex',
-            gap: '10px',
-            alignItems: 'center',
-            fontSize: '13.5px',
-          }}
-        >
-          <PaymentRatingBadge rating={quote.customer_rating} />
-          <div>
-            <b>Payment risk:</b> this customer is rated {quote.customer_rating} with {fmtMoney(quote.customer_overdue)} overdue. Consider changing the payment term to “100% before production”.
-          </div>
-        </div>
-      )}
 
       {quote.rejection_reason && (
         <div
@@ -264,7 +232,7 @@ export const QuotationDetailView: React.FC = () => {
                     <td>
                       <div style={{ fontWeight: 700 }}>{l.item_name_kh}</div>
                       <div style={{ fontSize: '12px', color: 'var(--erp-text-muted)' }}>
-                        {l.item_name_en}
+                        {l.item_name_en !== l.item_name_kh && l.item_name_en}
                         {l.note ? ` · ${l.note}` : ''}
                       </div>
                     </td>
@@ -286,13 +254,15 @@ export const QuotationDetailView: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', padding: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, marginBottom: '8px' }}>
-              Customer <PaymentRatingBadge rating={quote.customer_rating} />
+              Customer
             </div>
-            <div style={{ fontWeight: 700 }}>{quote.customer_name}</div>
+            <div>{quote.customer_name}</div>
             {quote.customer_company && <div style={{ fontSize: '12.5px', color: 'var(--erp-text-muted)' }}>{quote.customer_company}</div>}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px 16px', marginTop: '12px', fontSize: '13px' }}>
               {[
-                ['Phone', quote.customer_phone],
+                quote.contacts.length
+                  ? ['Person(s) in charge', quote.contacts.map(c => <div key={c.id}>{contactText(c)}</div>)] as const
+                  : ['Phone', quote.customer_phone] as const,
                 ['Address', quote.site_address || quote.customer_address],
                 ['Created', fmtDate(quote.quote_date)],
                 ['Valid until', fmtDate(quote.valid_until_date)],
@@ -312,16 +282,16 @@ export const QuotationDetailView: React.FC = () => {
               {[
                 ['Subtotal', fmtMoney(quote.subtotal), undefined],
                 [`Discount (${quote.discount_percent}%)`, `−${fmtMoney(quote.discount_amount)}`, quote.discount_amount > 0 ? '#dc2626' : undefined],
-                [`VAT (${quote.vat_enabled ? quote.vat_percent ?? 10 : 0}%)`, fmtMoney(quote.vat_amount), undefined],
+                ...(quote.vat_enabled ? [[`VAT (${quote.vat_percent ?? 10}%)`, fmtMoney(quote.vat_amount), undefined] as const] : []),
               ].map(([label, value, color]) => (
                 <div key={label} style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span>{label}</span>
-                  <b style={{ color }}>{value}</b>
+                  <span style={{ color }}>{value}</span>
                 </div>
               ))}
               <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--erp-border)', paddingTop: '10px', fontWeight: 800, fontSize: '17px' }}>
                 <span>Grand total</span>
-                <span>{fmtMoney(quote.grand_total)}</span>
+                <span style={{ fontWeight: 400 }}>{fmtMoney(quote.grand_total)}</span>
               </div>
             </div>
           </div>
@@ -344,9 +314,6 @@ export const QuotationDetailView: React.FC = () => {
                   <tr key={m.milestone_index}>
                     <td>
                       <div>{m.label}</div>
-                      <div style={{ fontSize: '11.5px', color: 'var(--erp-text-muted)' }}>
-                        {m.trigger_label} · {milestoneDueText(m, todayYmd())}
-                      </div>
                     </td>
                     <td style={{ textAlign: 'right' }}>{m.percent}%</td>
                     <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtMoney(m.planned_amount)}</td>
@@ -396,7 +363,6 @@ export const QuotationDetailView: React.FC = () => {
           columns={2}
           maxWidth="620px"
           saving={busy}
-          error={error}
           submitText="Create Order"
           submitVariant="success"
           onSubmit={e => {
@@ -419,29 +385,25 @@ export const QuotationDetailView: React.FC = () => {
                 key={row.key}
                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '12px 16px', borderTop: i && (i < 3 || !row.key.startsWith('line-')) ? '1px solid var(--erp-border)' : undefined }}
               >
-                <div style={{ fontWeight: 700 }}>{row.title}</div>
+                <div>{row.title}</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                   {row.note && <span style={{ color: 'var(--erp-text-muted)' }}>{row.note}</span>}
-                  <b style={{ fontSize: '16px' }}>{row.amount}</b>
+                  <span style={{ fontSize: '16px' }}>{row.amount}</span>
                 </div>
               </div>
             ))}
           </div>
-          {isRisky && (
-            <div className="col-span-full" style={{ padding: '10px 12px', borderRadius: '10px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: '13px' }}>
-              Customer is rated <b>{quote.customer_rating}</b> with {fmtMoney(quote.customer_overdue)} overdue.
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px', fontWeight: 600, cursor: 'pointer' }}>
-                <input type="checkbox" checked={forceUpfront} onChange={e => setForceUpfront(e.target.checked)} />
-                Change term to “100% before production”
-              </label>
-            </div>
-          )}
           <FormField label="Requested delivery date">
             <DatePicker value={reqDelivDate} onChange={setReqDelivDate} />
           </FormField>
           <FormField label="Customer PO number (optional)">
             <Input value={poNumber} onChange={e => setPoNumber(e.target.value)} placeholder="Customer's PO reference" />
           </FormField>
+          {role === 'Owner' && (
+            <FormField label="Total cost (optional, Owner only)" full>
+              <Input type="number" min={0} step="0.01" value={cost} onChange={e => setCost(e.target.value)} placeholder="Enter materials, labour, transport and installation cost" />
+            </FormField>
+          )}
         </FormDialog>
       )}
 

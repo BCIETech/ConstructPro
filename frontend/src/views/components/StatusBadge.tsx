@@ -85,7 +85,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, style, classNa
       badgeClass = 'erp-badge-blue';
       break;
     case 'Closed':
-    case 'Not yet due':
+    case 'Upcoming':
       badgeClass = 'erp-badge-draft';
       break;
     case 'Cancelled':
@@ -100,5 +100,5 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, style, classNa
   }
 
   const variant = ({ draft: 'default', quotation: 'blue' } as Record<string, string>)[badgeClass.slice(10)] ?? badgeClass.slice(10);
-  return <Badge variant={variant as 'default'} className={className} style={style}>{status}</Badge>;
+  return <Badge variant={variant as 'default'} className={`font-normal ${className}`} style={style}>{status}</Badge>;
 };

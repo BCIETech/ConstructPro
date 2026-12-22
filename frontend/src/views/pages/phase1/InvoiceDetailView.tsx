@@ -1,16 +1,15 @@
-import { notify } from '../../../lib/notify';
+import { notify, useErrorToast } from '../../../lib/notify';
 import React, { useEffect, useState, useCallback } from 'react';
-import { Link, useParams } from '@tanstack/react-router';
+import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { Printer, Bell, CreditCard } from 'lucide-react';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
-import { PaymentRatingBadge } from '../../components/PaymentRatingBadge';
 import { PrintDocumentModal, type PrintDocPayload } from '../../components/PrintDocumentModal';
 import { FormDialog, FormField } from '../../components/FormDialog';
 import { ReasonModal } from '../../components/ReasonModal';
 import { fmtDate, fmtMoney, todayYmd } from '../../../models/salesPhase1';
-import type { SalesInvoice } from '../../../models/salesPhase1';
+import type { SalesInvoice, SalesPayment } from '../../../models/salesPhase1';
 import type { CompanyProfile } from '../../../models/types';
 
 import { AppSelect } from '@/components/ui/app-select';
@@ -25,6 +24,7 @@ export const InvoiceDetailView: React.FC = () => {
   const [company, setCompany] = useState<CompanyProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useErrorToast(inv ? error : null, setError);
   const [printDoc, setPrintDoc] = useState<PrintDocPayload | null>(null);
 
   // Payment modal
@@ -52,7 +52,7 @@ export const InvoiceDetailView: React.FC = () => {
       setInv(i);
       setCompany(c);
     } catch (e: any) {
-      setError(e.message || 'Invoice not found.');
+      setError(e.message || 'Payment not found.');
     } finally {
       setLoading(false);
     }
@@ -61,6 +61,11 @@ export const InvoiceDetailView: React.FC = () => {
   useEffect(() => {
     load();
   }, [load]);
+
+  const wantsPay = (useSearch({ strict: false }) as { pay?: boolean }).pay;
+  useEffect(() => {
+    if (wantsPay && inv && inv.balance > 0 && can('record_payment')) openPayModal();
+  }, [wantsPay, inv?.id]);
 
   const openPayModal = () => {
     if (!inv) return;
@@ -83,13 +88,14 @@ export const InvoiceDetailView: React.FC = () => {
     setBusy(true);
     setError(null);
     try {
-      const res = await api.post<{ receipt_number: string }>(`/invoices/${inv.id}/payments`, {
+      const res = await api.post<SalesPayment>(`/invoices/${inv.id}/payments`, {
         amount: amt,
         payment_date: payDate,
         method: payMethod,
         reference: payRef,
       });
       setPayOpen(false);
+      setPrintDoc({ kind: 'receipt', data: res }); // hand the receipt to the customer right away
       notify.success(`Receipt ${res.receipt_number} saved.`);
       await refreshNavCounts();
       await load();
@@ -105,16 +111,11 @@ export const InvoiceDetailView: React.FC = () => {
     const bank = company
       ? `${company.bank_name} – ${company.account_name} – ${company.account_number}`
       : 'ABA Bank';
-    const late = inv.days_overdue;
     const msg =
       `ជម្រាបសួរ ${inv.customer_name},\n` +
-      `សូមរំលឹកអំពីវិក្កយបត្រ ${inv.invoice_number} ចំនួន ${fmtMoney(inv.balance)} ${
-        late > 0 ? `ដែលហួសកាលកំណត់ ${late} ថ្ងៃ` : `ដែលត្រូវបង់នៅថ្ងៃ ${fmtDate(inv.due_date)}`
-      }។\n\n` +
+      `សូមរំលឹកអំពីការទូទាត់សម្រាប់ការបញ្ជាទិញ ${inv.sales_order_number} ចំនួន ${fmtMoney(inv.balance)}។\n\n` +
       `Dear ${inv.customer_company || inv.customer_name},\n` +
-      `This is a friendly reminder that invoice ${inv.invoice_number} (${inv.milestone_label}) with a balance of ${fmtMoney(inv.balance)} ${
-        late > 0 ? `is ${late} days overdue` : `is due on ${fmtDate(inv.due_date)}`
-      }.\n` +
+      `This is a friendly reminder that the ${inv.milestone_label} payment for order ${inv.sales_order_number}, still to pay ${fmtMoney(inv.balance)}.\n` +
       `Payment: ${bank}\nThank you – ${company?.company_name_en || 'WATTANA GLASS & ALUMINIUM'}`;
     setRemindText(msg);
     setRemindOpen(true);
@@ -137,10 +138,10 @@ export const InvoiceDetailView: React.FC = () => {
   };
 
   if (loading) {
-    return <div className="erp-content" style={{ padding: '24px', color: 'var(--erp-text-muted)' }}>Loading invoice...</div>;
+    return <div className="erp-content" style={{ padding: '24px', color: 'var(--erp-text-muted)' }}>Loading payment...</div>;
   }
   if (!inv) {
-    return <div className="erp-content" style={{ padding: '24px', color: 'var(--erp-text-error)' }}>{error || 'Invoice not found.'}</div>;
+    return <div className="erp-content" style={{ padding: '24px', color: 'var(--erp-text-error)' }}>{error || 'Payment not found.'}</div>;
   }
 
   return (
@@ -148,37 +149,33 @@ export const InvoiceDetailView: React.FC = () => {
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <h1 style={{ fontSize: '21px', fontWeight: 700 }}>Invoice {inv.invoice_number}</h1>
+            <h1 style={{ fontSize: '21px', fontWeight: 700 }}>{inv.sales_order_number} – {inv.milestone_label}</h1>
             <StatusBadge status={inv.status} />
           </div>
         </div>
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <button type="button" className="erp-btn" onClick={() => setPrintDoc({ kind: 'invoice', data: inv })}>
-            <Printer size={14} /> Print invoice
-          </button>
           {inv.status !== 'Paid' && inv.status !== 'Void' && can('send_reminder') && (
             <button type="button" className="erp-btn" onClick={openReminder}>
               <Bell size={14} /> Payment reminder
             </button>
           )}
           {can('void_invoice') && !inv.voided && inv.payments.length === 0 && (
-            <button type="button" className="erp-btn" style={{ backgroundColor: '#dc2626', borderColor: '#dc2626', color: '#ffffff' }} onClick={() => setVoidOpen(true)}>Void invoice</button>
+            <button type="button" className="erp-btn" style={{ backgroundColor: '#dc2626', borderColor: '#dc2626', color: '#ffffff' }} onClick={() => setVoidOpen(true)}>Cancel amount</button>
           )}
           {inv.status !== 'Paid' && inv.status !== 'Void' && can('record_payment') && (
             <button type="button" className="erp-btn" style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', color: '#ffffff' }} onClick={openPayModal}>
-              <CreditCard size={14} /> Record Payment
+              <CreditCard size={14} /> Receive payment
             </button>
           )}
         </div>
       </div>
 
-      {inv.voided && <div style={{ marginBottom: '12px', color: 'var(--erp-text-error)', fontWeight: 600 }}>Void: {inv.void_reason}</div>}
-      <ReasonModal isOpen={voidOpen} title={`Void ${inv.invoice_number}`} hint="The invoice stays on record but no longer counts as money owed." confirmText="Void invoice" danger
+      {inv.voided && <div style={{ marginBottom: '12px', color: 'var(--erp-text-error)', fontWeight: 600 }}>Cancelled: {inv.void_reason}</div>}
+      <ReasonModal isOpen={voidOpen} title={`Cancel amount – ${inv.sales_order_number}`} hint="It stays on record but no longer counts as money owed." confirmText="Cancel amount" danger
         onClose={() => setVoidOpen(false)} onSubmit={async reason => { await api.post(`/invoices/${inv.id}/void`, { reason }); await load(); }} />
       <ReasonModal isOpen={reversing !== null} title="Reverse payment" hint="Use this when a payment was recorded by mistake. The receipt and your reason stay in the activity log." confirmText="Reverse payment" danger
         onClose={() => setReversing(null)} onSubmit={async reason => { await api.post(`/payments/${reversing}/reverse`, { reason }); await load(); }} />
-      {error && <div style={{ marginBottom: '12px', color: 'var(--erp-text-error)', fontWeight: 600 }}>{error}</div>}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1fr)', gap: '16px' }}>
         <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden', alignSelf: 'start' }}>
@@ -231,18 +228,16 @@ export const InvoiceDetailView: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', padding: '16px' }}>
             <div style={{ fontWeight: 700, marginBottom: '8px' }}>
-              Customer <PaymentRatingBadge rating={inv.customer_rating} />
+              Customer
             </div>
-            <div style={{ fontWeight: 700 }}>{inv.customer_name}</div>
+            <div>{inv.customer_name}</div>
             {inv.customer_company && <div style={{ fontSize: '12.5px', color: 'var(--erp-text-muted)' }}>{inv.customer_company}</div>}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px 16px', marginTop: '12px', fontSize: '13px' }}>
               {([
-                ['Sales order', <Link key="so" to={`/orders/${inv.sales_order_id}`} style={{ color: 'var(--erp-primary)', fontWeight: 600 }}>{inv.sales_order_number}</Link>],
+                ['Sales order', <Link key="so" to={`/orders/${inv.sales_order_id}`} style={{ color: 'var(--erp-primary)' }}>{inv.sales_order_number}</Link>],
                 ['Milestone', inv.milestone_label],
-                ['Issue date', fmtDate(inv.issue_date)],
-                ['Due date', fmtDate(inv.due_date)],
+                ['Raised on', fmtDate(inv.issue_date)],
                 ['Payment term', inv.payment_term_name],
-                ['Payment rating', inv.customer_rating_label],
                 ['Delivery note', inv.delivery_note_id ? <Link key="dn" to={`/deliveries/${inv.delivery_note_id}`} style={{ color: 'var(--erp-primary)' }}>{inv.delivery_note_number}</Link> : null],
                 ['Order total', fmtMoney(inv.order_total)],
               ] as [string, React.ReactNode][]).map(([label, value]) => (
@@ -258,19 +253,16 @@ export const InvoiceDetailView: React.FC = () => {
             <div style={{ fontWeight: 700, marginBottom: '10px' }}>Amounts</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '14px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>Invoice amount</span>
-                <b>{fmtMoney(inv.amount)}</b>
+                <span>Amount</span>
+                <span>{fmtMoney(inv.amount)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span>Paid</span>
-                <b style={{ color: '#16a34a' }}>{fmtMoney(inv.paid_amount)}</b>
+                <span style={{ color: '#16a34a' }}>{fmtMoney(inv.paid_amount)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--erp-border)', paddingTop: '10px', fontWeight: 800, fontSize: '17px' }}>
-                <span>Balance due</span>
-                <span style={{ color: inv.status === 'Overdue' ? '#dc2626' : undefined }}>{fmtMoney(inv.balance)}</span>
-              </div>
-              <div style={{ fontSize: '12.5px', textAlign: 'right', color: inv.days_overdue > 0 ? '#dc2626' : 'var(--erp-text-muted)' }}>
-                {inv.status === 'Paid' ? 'Settled' : inv.days_overdue > 0 ? `${inv.days_overdue} days overdue` : 'Open'}
+                <span>Still to collect</span>
+                <span style={{ fontWeight: 400 }}>{fmtMoney(inv.balance)}</span>
               </div>
             </div>
           </div>
@@ -281,19 +273,18 @@ export const InvoiceDetailView: React.FC = () => {
         <FormDialog
           isOpen
           onClose={() => setPayOpen(false)}
-          title={`Record payment – ${inv.invoice_number}`}
+          title={`Receive payment – ${inv.sales_order_number}`}
           columns={2}
           saving={busy}
-          error={error}
-          submitText="Save Payment"
+          submitText="Save payment"
           submitVariant="success"
           onSubmit={handleRecordPayment}
         >
           <div className="col-span-full" style={{ fontSize: '14px' }}>
-            Balance due <b>{fmtMoney(inv.balance)}</b> · Due {fmtDate(inv.due_date)}
+            Still to collect <span>{fmtMoney(inv.balance)}</span>
           </div>
           <FormField label="Amount ($)" required>
-            <Input type="number" step="0.01" min="0.01" max={inv.balance} value={payAmount} onChange={e => setPayAmount(e.target.value)} required />
+            <Input type="number" step="0.01" min="0.01" max={inv.balance} placeholder="Enter amount received" value={payAmount} onChange={e => setPayAmount(e.target.value)} required />
           </FormField>
           <FormField label="Payment date">
             <DatePicker value={payDate} onChange={setPayDate} />
@@ -308,7 +299,7 @@ export const InvoiceDetailView: React.FC = () => {
             </AppSelect>
           </FormField>
           <FormField label="Reference / transaction no.">
-            <Input value={payRef} onChange={e => setPayRef(e.target.value)} />
+            <Input value={payRef} placeholder="Enter bank transaction or cheque number" onChange={e => setPayRef(e.target.value)} />
           </FormField>
         </FormDialog>
       )}
@@ -328,7 +319,7 @@ export const InvoiceDetailView: React.FC = () => {
           }}
         >
           <FormField label="Message" full>
-            <Textarea rows={10} className="resize-y" value={remindText} onChange={e => setRemindText(e.target.value)} />
+            <Textarea rows={10} className="resize-y" value={remindText} placeholder="Write the reminder message" onChange={e => setRemindText(e.target.value)} />
           </FormField>
         </FormDialog>
       )}
