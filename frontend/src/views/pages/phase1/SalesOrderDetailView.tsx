@@ -1,7 +1,7 @@
 import { notify, useErrorToast } from '../../../lib/notify';
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { Truck, Play, CheckCircle2 } from 'lucide-react';
+import { Truck } from 'lucide-react';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -62,22 +62,6 @@ export const SalesOrderDetailView: React.FC = () => {
       notify.success(raw === '' ? 'Order cost cleared.' : 'Order cost saved.');
     } catch (err: any) {
       setError(err.message || 'Unable to save the cost.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleAdvanceStage = async () => {
-    if (!order) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api.post(`/sales-orders/${order.id}/advance-stage`, {});
-      notify.success('Order stage updated.');
-      await refreshNavCounts();
-      await load();
-    } catch (e: any) {
-      setError(e.message || 'Cannot advance stage.');
     } finally {
       setBusy(false);
     }
@@ -148,28 +132,25 @@ export const SalesOrderDetailView: React.FC = () => {
     { title: 'Delivered', triggers: ['delivery', 'install'] },
     { title: 'Closed', triggers: [] as string[] },
   ];
-  // deposit paid: the bar moves on to production even though the PM has not pressed Start yet
-  const shownStep = order.status === 'Ready to Produce' ? 1 : curStep;
+  // a payment only unlocks the next step; the bar moves when the Owner or PM moves the order
+  const canMove = curStep <= 1 && order.stage !== 'Cancelled' && !gate?.blocked && (order.paid_amount || 0) > 0;
   const stepOwes = (i: number) => (gate?.pending || []).find(p => STEP_DEFS[i].triggers.includes(stepTrigger(p, order.schedule)));
   const stepText = (i: number) => {
     const owed = i <= curStep + 1 ? stepOwes(i) : undefined;
     if (owed) return `Waiting ${owed.percent}% payment`;
-    if (i < shownStep || curStep === 4) return 'Done';
-    if (i > shownStep) return '';
-    return order.status === 'Ready to Produce' ? 'Ready to start' : 'Current';
+    if (i < curStep || curStep === 4) return 'Done';
+    if (i > curStep) return '';
+    return canMove ? 'Paid – ready to move' : 'Current';
   };
   const flowSteps = STEP_DEFS.map((d, i) => ({
     title: d.title,
     subtitle: stepText(i),
-    state: (i < shownStep || curStep === 4 ? 'done' : i === shownStep ? 'cur' : '') as 'done' | 'cur' | '',
+    state: (i < curStep || curStep === 4 ? 'done' : i === curStep ? 'cur' : '') as 'done' | 'cur' | '',
   }));
   const isDue = (trigger: string) => {
     const cp: Record<string, number> = { order: 0, production: 1, pre_delivery: 2 };
     return trigger in cp ? curStep >= cp[trigger] : order.lines.some(l => (l.delivered_qty || 0) > 0);
   };
-
-  // just created, deposit not paid yet: the only action left is cancelling
-  const newOrder = order.status === 'Waiting Deposit';
 
   return (
     <div className="erp-content" style={{ display: 'block', padding: '20px 24px 36px', overflowY: 'auto', flex: 1 }}>
@@ -185,11 +166,9 @@ export const SalesOrderDetailView: React.FC = () => {
           {can('cancel_order') && order.stage !== 'Cancelled' && order.delivery_pct === 0 && (
             <button type="button" className="erp-btn" style={{ backgroundColor: '#dc2626', borderColor: '#dc2626', color: '#ffffff' }} onClick={() => setCancelOpen(true)}>Cancel order</button>
           )}
-          {!newOrder && can('manage_production') && ['Waiting Deposit', 'Ready to Produce', 'In Production'].includes(order.status) && (
-            <button type="button" className="erp-btn" disabled={busy || !!gate?.blocked} title={gate?.blocked ? gate.message : undefined} style={order.status === 'In Production' ? { backgroundColor: '#16a34a', borderColor: '#16a34a', color: '#ffffff' } : undefined} onClick={handleAdvanceStage}>
-              {order.status === 'In Production' ? <CheckCircle2 size={14} /> : <Play size={14} />}
-              {order.status === 'In Production' ? 'Mark Ready for Delivery' : 'Start Production'}
-            </button>
+          {/* the stage itself is moved on the Production Status page only */}
+          {can('manage_production') && !['Cancelled', 'Delivered', 'Closed'].includes(order.status) && (
+            <button type="button" className="erp-btn" onClick={() => navigate({ to: '/production' })}>Production Status</button>
           )}
           {['Ready for Delivery', 'Partially Delivered'].includes(order.status) && can('manage_deliveries') && remainingToDeliver && (
             <button type="button" className="erp-btn" disabled={!!gate?.blocked} title={gate?.blocked ? gate.message : undefined} style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', color: '#ffffff' }} onClick={openCreateDN}>

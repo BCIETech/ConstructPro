@@ -50,7 +50,7 @@ def get_nav_counts(
 
     return {
         "quotes": sum(1 for q in quotes if quotation_effective_status(q, today) in ("Draft", "Pending Approval", "Sent", "Approved")),
-        "production": sum(1 for o in orders if so_effective_status(o) in PROD_COLUMNS),
+        "production": sum(1 for o in orders if so_effective_status(o) in PROD_COLUMNS + ["Partially Delivered"]),
         "deliveries": sum(1 for d in dns if d.status != "Delivered"),
         "invoices": sum(1 for i in invs if invoice_balance(i) > 0),
         "billing": sum(1 for o in orders if o.stage != "Cancelled" and payment_gate(o, so_milestones(o))["pending"]),

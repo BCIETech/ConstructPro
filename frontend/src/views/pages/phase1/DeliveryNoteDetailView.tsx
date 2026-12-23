@@ -1,30 +1,23 @@
 import { useErrorToast } from '../../../lib/notify';
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { ArrowLeft, Printer, Check, Truck } from 'lucide-react';
+import { ArrowLeft, Printer, Truck } from 'lucide-react';
 import { api } from '../../../controllers/apiClient';
 import { useAuth } from '../../../context/AuthContext';
 import { PrintDocumentModal } from '../../components/PrintDocumentModal';
-import { Modal } from '../../components/Modal';
-import { fmtDate, todayYmd } from '../../../models/salesPhase1';
+import { fmtDate } from '../../../models/salesPhase1';
 import type { DeliveryNote } from '../../../models/salesPhase1';
 
-import { Input } from '@/components/ui/input';
 export const DeliveryNoteDetailView: React.FC = () => {
   const { dnId } = useParams({ strict: false }) as { dnId: string };
   const navigate = useNavigate();
-  const { can, refreshNavCounts } = useAuth();
+  const { can } = useAuth();
 
   const [dn, setDn] = useState<DeliveryNote | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   useErrorToast(dn ? error : null, setError);
   const [printOpen, setPrintOpen] = useState(false);
-
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [receivedBy, setReceivedBy] = useState('');
-  const [deliveredDate, setDeliveredDate] = useState(todayYmd());
-  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -43,45 +36,6 @@ export const DeliveryNoteDetailView: React.FC = () => {
     load();
   }, [load]);
 
-  const handleMarkOut = async () => {
-    if (!dn) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api.post(`/delivery-notes/${dn.id}/out-for-delivery`, {});
-      await refreshNavCounts();
-      await load();
-    } catch (e: any) {
-      setError(e.message || 'Unable to update status.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleConfirm = async () => {
-    if (!dn) return;
-    if (!receivedBy.trim()) {
-      setError('Please enter who received the goods.');
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await api.post(`/delivery-notes/${dn.id}/confirm-delivered`, {
-        received_by: receivedBy.trim(),
-        delivered_date: deliveredDate,
-      });
-      setConfirmOpen(false);
-      setReceivedBy('');
-      await refreshNavCounts();
-      await load();
-    } catch (e: any) {
-      setError(e.message || 'Unable to confirm delivery.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   if (loading) {
     return <div className="erp-content" style={{ padding: '24px', color: 'var(--erp-text-muted)' }}>Loading delivery note...</div>;
   }
@@ -99,24 +53,13 @@ export const DeliveryNoteDetailView: React.FC = () => {
           <button type="button" className="erp-btn" onClick={() => setPrintOpen(true)}>
             <Printer size={14} /> Print delivery note
           </button>
-          {can('manage_deliveries') && dn.status === 'Scheduled' && (
-            <button type="button" className="erp-btn erp-btn-primary" disabled={busy} onClick={handleMarkOut}>
-              <Truck size={14} /> Mark In Transit
-            </button>
-          )}
-          {can('manage_deliveries') && (dn.status === 'In Transit' || dn.status === 'Out for Delivery') && (
-            <button
-              type="button"
-              className="erp-btn erp-btn-primary"
-              disabled={busy}
-              onClick={() => setConfirmOpen(true)}
-            >
-              <Check size={14} /> Confirm Delivered
+          {can('manage_deliveries') && dn.status !== 'Delivered' && (
+            <button type="button" className="erp-btn erp-btn-primary" onClick={() => navigate({ to: '/production' })}>
+              <Truck size={14} /> Production Status
             </button>
           )}
         </div>
       </div>
-
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1fr)', gap: '16px' }}>
         <div style={{ backgroundColor: 'var(--erp-surface)', border: '1px solid var(--erp-border)', borderRadius: 'var(--erp-radius-card)', overflow: 'hidden' }}>
@@ -168,32 +111,6 @@ export const DeliveryNoteDetailView: React.FC = () => {
           </div>
         </div>
       </div>
-
-      <Modal isOpen={confirmOpen} onClose={() => setConfirmOpen(false)} title={`Confirm delivery – ${dn.dn_number}`} maxWidth="540px">
-        <div className="erp-modal-body">
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 500, marginBottom: '6px' }}>Received by (name) *</label>
-            <Input
-              className="erp-input"
-              placeholder="Enter recipient name"
-              value={receivedBy}
-              onChange={e => setReceivedBy(e.target.value)}
-            />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 500, marginBottom: '6px' }}>Delivered date</label>
-            <Input className="erp-input" type="date" value={deliveredDate} onChange={e => setDeliveredDate(e.target.value)} />
-          </div>
-        </div>
-        <div className="erp-modal-footer">
-          <button type="button" className="erp-btn" onClick={() => setConfirmOpen(false)}>
-            Cancel
-          </button>
-          <button type="button" className="erp-btn erp-btn-primary" disabled={busy} onClick={handleConfirm}>
-            {busy ? 'Confirming...' : 'Confirm Delivered'}
-          </button>
-        </div>
-      </Modal>
 
       <PrintDocumentModal doc={printOpen ? { kind: 'dn', data: dn } : null} onClose={() => setPrintOpen(false)} />
     </div>

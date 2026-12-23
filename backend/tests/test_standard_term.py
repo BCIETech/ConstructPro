@@ -66,11 +66,17 @@ def test_standard_term():
     # each payment unlocks the next step
     assert so_effective_status(so) == "Waiting Deposit" and blocked()
     pay(0, 300)
-    assert so_effective_status(so) == "Ready to Produce"
+    assert so_effective_status(so) == "Ready to Produce" and so.stage == "Confirmed"  # paying unlocks, never moves
+    try:
+        sales_orders.advance_production_stage(so.id, db, AppUser(username="s", full_name="S", role="Sales"))
+        raise AssertionError("Sales must not move production")
+    except HTTPException as e:
+        assert e.status_code == 403
     next_step()
     assert so.stage == "In Production" and blocked()  # the 50% is due now
     pay(1, 500)
-    next_step()
+    assert so.stage == "In Production"  # still waits for the PM
+    sales_orders.advance_production_stage(so.id, db, AppUser(username="pm", full_name="P", role="Project Manager"))
     assert so.stage == "Ready for Delivery"
 
     so.lines[0].delivered_qty = 1

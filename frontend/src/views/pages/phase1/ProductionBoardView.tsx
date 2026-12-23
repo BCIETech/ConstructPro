@@ -20,6 +20,8 @@ const COLUMNS = [
 ] as const;
 
 type BoardColumn = (typeof COLUMNS)[number];
+// Partly delivered orders wait in "Ready for Delivery" for their next trip.
+const boardStatus = (o: SalesOrder) => (o.status === 'Partially Delivered' ? 'Ready for Delivery' : o.status);
 
 // Mirrors the API's optional payment_gate field (shared model type may lag behind).
 interface PaymentGate {
@@ -196,7 +198,7 @@ export const ProductionBoardView: React.FC = () => {
   const moveOrderToStage = async (order: SalesOrder, target: BoardColumn | 'Delivered') => {
     setError(null);
 
-    if (order.status === target) return;
+    if (boardStatus(order) === target) return;
 
     const gate = gateOf(order);
     if (order.status === 'Waiting Deposit' || gate) {
@@ -222,7 +224,7 @@ export const ProductionBoardView: React.FC = () => {
       return;
     }
 
-    if (order.status === 'Ready for Delivery' && target === 'Out for Delivery') {
+    if (boardStatus(order) === 'Ready for Delivery' && target === 'Out for Delivery') {
       if (!can('manage_deliveries')) {
         setError('You do not have permission to dispatch deliveries.');
         return;
@@ -262,7 +264,7 @@ export const ProductionBoardView: React.FC = () => {
     if (!draggingOrderId) return;
     const order = orders.find(o => o.id === draggingOrderId);
     setDraggingOrderId(null);
-    if (!order || order.status === col) return;
+    if (!order || boardStatus(order) === col) return;
     await moveOrderToStage(order, col);
   };
 
@@ -298,7 +300,7 @@ export const ProductionBoardView: React.FC = () => {
           }}
         >
           {COLUMNS.map(col => {
-            const colOrders = orders.filter(o => o.status === col);
+            const colOrders = orders.filter(o => boardStatus(o) === col);
             const isOver = dragOverCol === col;
             return (
               <div
@@ -548,7 +550,7 @@ export const ProductionBoardView: React.FC = () => {
                     </button>
                   )}
 
-                  {selectedOrder.status === 'Ready for Delivery' && can('manage_deliveries') && (
+                  {boardStatus(selectedOrder) === 'Ready for Delivery' && can('manage_deliveries') && (
                     <>
                       <button
                         type="button"
