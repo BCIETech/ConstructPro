@@ -21,12 +21,16 @@ table{border-collapse:collapse;width:100%;font-size:15px}td,th{border:1px solid 
     E -- Wants changes --&gt; B
     E -- Lost --&gt; X([Rejected, reason saved]):::stop
     E -- Won --&gt; F[Convert to sales order]:::sales
-    F --&gt; G[Create amounts due&lt;br/&gt;30% deposit and 50% production]:::auto
+    F --&gt; G[Create amounts due&lt;br/&gt;30% deposit]:::auto
     G --&gt; H[Collect payment, print receipt]:::sales
-    H --&gt; I{30% and 50%&lt;br/&gt;fully paid?}:::check
+    H --&gt; I{30% deposit&lt;br/&gt;fully paid?}:::check
     I -- No --&gt; H
     I -- Yes --&gt; J[Start production]:::pm
-    J --&gt; K[Mark ready for delivery]:::pm
+    J --&gt; T[Create amount due&lt;br/&gt;50% production]:::auto
+    T --&gt; U{50% fully paid?}:::check
+    U -- No --&gt; V[Collect payment, print receipt]:::sales
+    V --&gt; U
+    U -- Yes --&gt; K[Mark ready for delivery]:::pm
     K --&gt; L[Create delivery note&lt;br/&gt;driver, vehicle, quantities]:::pm
     L --&gt; M[Out for delivery]:::pm
     M --&gt; N[Confirm delivered&lt;br/&gt;and who received it]:::pm

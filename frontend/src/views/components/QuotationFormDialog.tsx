@@ -28,7 +28,7 @@ interface EditorLine {
 
 const DEFAULT_NOTES =
   '• Price includes material, fabrication and delivery within 25 provinces.\n' +
-  '• Payment: 30% deposit before production, 50% before production starts, 20% on delivery.\n' +
+  '• Payment: 30% deposit before production, 50% before ready for delivery, 20% on delivery.\n' +
   '• Warranty: 1 year hardware & fittings; aluminium profiles 5 years against corrosion.\n' +
   '• Production lead time: 7–14 working days after deposit.';
 

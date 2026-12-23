@@ -50,8 +50,8 @@ interface Props {
   onChanged: (message: string) => Promise<void>;
 }
 
-/** The step a payment stage is shown under: the standard term's 50% is payable from order creation
- *  (it blocks production) but Sales collects it on the production step. */
+/** The step a payment stage is shown under: when a policy has several payments due at
+ *  order creation, the ones after the first are collected on the production step. */
 export const stepTrigger = (m: { trigger: string; milestone_index: number }, schedule: SalesOrder['schedule']) =>
   m.trigger === 'order' && schedule.find(x => x.trigger === 'order')?.milestone_index !== m.milestone_index ? 'production' : m.trigger;
 

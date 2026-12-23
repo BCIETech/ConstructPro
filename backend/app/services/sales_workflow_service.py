@@ -33,7 +33,7 @@ from app.models.entities import (
 
 DEFAULT_QUOTE_NOTES = (
     "• Price includes material, fabrication and delivery within 25 provinces.\n"
-    "• Payment: 30% deposit before production, 50% before production starts, 20% on delivery.\n"
+    "• Payment: 30% deposit before production, 50% before ready for delivery, 20% on delivery.\n"
     "• Warranty: 1 year hardware & fittings; aluminium profiles 5 years against corrosion.\n"
     "• Production lead time: 7–14 working days after deposit."
 )
@@ -240,11 +240,11 @@ def _normalize_trigger(raw: str) -> str:
 
 
 # The only term new documents use; the Owner can edit it (Payment Policy page). These are its first values.
-# "Order confirmed" blocks production start (30 + 50); "Delivery" never blocks.
+# Each payment unlocks the next step: 30% starts production, 50% allows Ready for Delivery, 20% closes the order.
 STANDARD_TERM_NAME = "Standard 30% / 50% / 20%"
 STANDARD_TERM_MILESTONES = [
     {"milestone": "Deposit 30% – order created", "trigger": "Order confirmed", "percent": 30.0},
-    {"milestone": "50% – production", "trigger": "Order confirmed", "percent": 50.0},
+    {"milestone": "50% – production started", "trigger": "Production started", "percent": 50.0},
     {"milestone": "Final 20% – on delivery", "trigger": "Delivery", "percent": 20.0},
 ]
 

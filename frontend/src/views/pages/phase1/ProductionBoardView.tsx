@@ -32,6 +32,12 @@ const gateOf = (o: SalesOrder): PaymentGate | null => {
   const g = (o as any).payment_gate as PaymentGate | undefined;
   return g?.blocked ? g : null;
 };
+// The payment holding the order now; delivery/install payments never block.
+const blockingPercent = (g: PaymentGate) => g.pending.find(p => !['delivery', 'install'].includes(p.trigger))?.percent;
+const requiredBefore = (status: string) =>
+  status === 'Waiting Deposit' ? 'Required before production'
+    : status === 'In Production' ? 'Required before ready for delivery'
+      : 'Required before delivery';
 const money = (n: number | null | undefined) => (n == null ? null : `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 // One row per line: item name left, quantity right.
 const ItemRows: React.FC<{ order: SalesOrder; max?: number; prices?: boolean }> = ({ order, max, prices }) => {
@@ -399,7 +405,7 @@ export const ProductionBoardView: React.FC = () => {
                           >
                             <span style={{ width: 7, height: 7, borderRadius: '50%', flexShrink: 0, backgroundColor: gate ? '#f59e0b' : 'var(--erp-primary)' }} />
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {gate ? 'Waiting payment' : col}
+                              {gate ? `Waiting ${blockingPercent(gate)}% payment` : col}
                             </span>
                           </span>
                           {canMoveCards && !gate && <GripVertical size={13} style={{ color: 'var(--erp-text-light)', flexShrink: 0 }} />}
@@ -578,7 +584,7 @@ export const ProductionBoardView: React.FC = () => {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', backgroundColor: '#f8fafc' }}>
                         <span style={{ width: 7, height: 7, borderRadius: '50%', backgroundColor: '#f59e0b', flexShrink: 0 }} />
                         <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--erp-text-main)' }}>Waiting for payment</span>
-                        <span style={{ fontSize: '12px', color: 'var(--erp-text-muted)', marginLeft: 'auto' }}>Required before production</span>
+                        <span style={{ fontSize: '12px', color: 'var(--erp-text-muted)', marginLeft: 'auto' }}>{requiredBefore(selectedOrder.status)}</span>
                       </div>
                       {gate.pending.map(p => (
                         <div key={p.milestone_index} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '10px 12px', borderTop: '1px solid var(--erp-border)' }}>

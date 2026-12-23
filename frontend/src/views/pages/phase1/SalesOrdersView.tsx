@@ -143,6 +143,7 @@ export const SalesOrdersView: React.FC = () => {
                 {showOrders && filtered.map(o => {
                   const total = o.grand_total || 0;
                   const paid = o.paid_amount || 0;
+                  const unpaidDue = (o.payment_gate?.pending ?? []).reduce((t, p) => t + (p.balance || 0), 0);
                   const paidPct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
                   return (
                     <tr key={o.id} style={{ cursor: 'pointer' }} onClick={() => navigate({ to: `/orders/${o.id}` })}>
@@ -171,8 +172,10 @@ export const SalesOrdersView: React.FC = () => {
                         {fmtMoney(paid)}
                       </td>
                       <td>
-                        {/* one status: while the PM is blocked, payment is what the order waits on */}
-                        <StatusBadge status={o.payment_gate?.blocked && o.status !== 'Waiting Deposit' ? 'Waiting Payment' : o.status} />
+                        <StatusBadge status={o.status} />
+                        {o.status !== 'Waiting Deposit' && unpaidDue > 0 && (
+                          <div style={{ fontSize: '11.5px', color: '#b45309', marginTop: '2px', whiteSpace: 'nowrap' }}>{fmtMoney(unpaidDue)} unpaid</div>
+                        )}
                       </td>
                     </tr>
                   );

@@ -11,7 +11,7 @@ from app.api.v1.settings import PaymentPolicy, update_payment_policy
 from app.core.database import Base
 from app.models.entities import AppUser, CatalogItem, Customer, PaymentTerm, SalesOrder, SalesOrderLine
 from app.schemas.sales_phase1 import (DocumentLineIn, PaymentCreateIn, QuotationConvertIn, QuotationPhase1Create)
-from app.services.sales_workflow_service import ensure_due_records, payment_gate, so_milestones, standard_term
+from app.services.sales_workflow_service import ensure_due_records, payment_gate, so_effective_status, so_milestones, standard_term
 
 
 def line():
@@ -48,27 +48,31 @@ def test_standard_term():
     so_id = sales_quotations.convert_quotation_to_so(q.id, QuotationConvertIn(), db, boss)["sales_order_id"]
     so = db.get(SalesOrder, so_id)
     assert so.payment_term_id == std.id
-    assert sorted((i.milestone_index, i.amount) for i in so.invoices) == [(0, 300), (1, 500)]  # both still to collect
+    assert sorted((i.milestone_index, i.amount) for i in so.invoices) == [(0, 300)]  # the 50% is not due yet
 
     def pay(stage, amount):
         invoices.receive_payment(so.id, stage, PaymentCreateIn(amount=amount), db, boss)
 
-    def start_production():
+    def next_step():
         return sales_orders.advance_production_stage(so.id, db, boss)
 
-    for stage, amount in ((None, 0), (0, 300)):  # nothing paid, then only the 30%
-        if stage is not None:
-            pay(stage, amount)
+    def blocked():
         try:
-            start_production()
-            raise AssertionError("production should be blocked")
+            sales_orders.advance_production_stage(so.id, db, boss)
         except HTTPException:
-            pass
-    pay(1, 500)
-    start_production()
-    assert so.stage == "In Production"
+            return True
+        return False
 
-    so.stage = "Ready for Delivery"
+    # each payment unlocks the next step
+    assert so_effective_status(so) == "Waiting Deposit" and blocked()
+    pay(0, 300)
+    assert so_effective_status(so) == "Ready to Produce"
+    next_step()
+    assert so.stage == "In Production" and blocked()  # the 50% is due now
+    pay(1, 500)
+    next_step()
+    assert so.stage == "Ready for Delivery"
+
     so.lines[0].delivered_qty = 1
     ensure_due_records(db, so)
     db.commit()

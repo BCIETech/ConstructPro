@@ -28,12 +28,16 @@ flowchart TD
     E -- Wants changes --> B
     E -- Lost --> X([Rejected, reason saved]):::stop
     E -- Won --> F[Convert to sales order]:::sales
-    F --> G[Create amounts due<br/>30% deposit and 50% production]:::auto
+    F --> G[Create amounts due<br/>30% deposit]:::auto
     G --> H[Collect payment, print receipt]:::sales
-    H --> I{30% and 50%<br/>fully paid?}:::check
+    H --> I{30% deposit<br/>fully paid?}:::check
     I -- No --> H
     I -- Yes --> J[Start production]:::pm
-    J --> K[Mark ready for delivery]:::pm
+    J --> T[Create amount due<br/>50% production]:::auto
+    T --> U{50% fully paid?}:::check
+    U -- No --> V[Collect payment, print receipt]:::sales
+    V --> U
+    U -- Yes --> K[Mark ready for delivery]:::pm
     K --> L[Create delivery note<br/>driver, vehicle, quantities]:::pm
     L --> M[Out for delivery]:::pm
     M --> N[Confirm delivered<br/>and who received it]:::pm
