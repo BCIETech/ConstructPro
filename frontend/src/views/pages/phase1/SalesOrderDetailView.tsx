@@ -148,11 +148,20 @@ export const SalesOrderDetailView: React.FC = () => {
     { title: 'Delivered', triggers: ['delivery', 'install'] },
     { title: 'Closed', triggers: [] as string[] },
   ];
-  const stepOwes = (i: number) => (gate?.pending || []).some(p => STEP_DEFS[i].triggers.includes(stepTrigger(p, order.schedule)));
+  // deposit paid: the bar moves on to production even though the PM has not pressed Start yet
+  const shownStep = order.status === 'Ready to Produce' ? 1 : curStep;
+  const stepOwes = (i: number) => (gate?.pending || []).find(p => STEP_DEFS[i].triggers.includes(stepTrigger(p, order.schedule)));
+  const stepText = (i: number) => {
+    const owed = i <= curStep + 1 ? stepOwes(i) : undefined;
+    if (owed) return `Waiting ${owed.percent}% payment`;
+    if (i < shownStep || curStep === 4) return 'Done';
+    if (i > shownStep) return '';
+    return order.status === 'Ready to Produce' ? 'Ready to start' : 'Current';
+  };
   const flowSteps = STEP_DEFS.map((d, i) => ({
     title: d.title,
-    subtitle: stepOwes(i) && i <= curStep + 1 ? 'Payment pending' : i < curStep || curStep === 4 ? 'Done' : i === curStep ? 'Current' : '',
-    state: (i < curStep || curStep === 4 ? 'done' : i === curStep ? 'cur' : '') as 'done' | 'cur' | '',
+    subtitle: stepText(i),
+    state: (i < shownStep || curStep === 4 ? 'done' : i === shownStep ? 'cur' : '') as 'done' | 'cur' | '',
   }));
   const isDue = (trigger: string) => {
     const cp: Record<string, number> = { order: 0, production: 1, pre_delivery: 2 };

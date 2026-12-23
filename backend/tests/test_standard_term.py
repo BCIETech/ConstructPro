@@ -11,7 +11,7 @@ from app.api.v1.settings import PaymentPolicy, update_payment_policy
 from app.core.database import Base
 from app.models.entities import AppUser, CatalogItem, Customer, PaymentTerm, SalesOrder, SalesOrderLine
 from app.schemas.sales_phase1 import (DocumentLineIn, PaymentCreateIn, QuotationConvertIn, QuotationPhase1Create)
-from app.services.sales_workflow_service import ensure_due_records, payment_gate, so_effective_status, so_milestones, standard_term
+from app.services.sales_workflow_service import ensure_due_records, payment_gate, so_effective_status, so_milestones, standard_term, upgrade_old_standard_terms
 
 
 def line():
@@ -101,5 +101,40 @@ def test_standard_term():
     assert standard_term(db).id == new_id
 
 
+def test_upgrade_old_term():
+    """An order created when the 50% was due before production, with only the 30% paid, can now start production."""
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    db = Session(engine, autoflush=False)
+    boss = AppUser(username="boss", full_name="Boss", role="Owner")
+    stages = [("Deposit 30% – order created", "Order confirmed", 30.0), ("50% – production", "Order confirmed", 50.0),
+              ("Final 20% – on delivery", "Delivery", 20.0)]
+    dump = lambda ss: json.dumps([{"milestone": a, "trigger": b, "percent": c} for a, b, c in ss])
+    old = PaymentTerm(name_en="Std", name_kh="", is_default=True, milestones=dump(stages))
+    own = PaymentTerm(name_en="Own", name_kh="", milestones=dump([("Half now", "Order confirmed", 50.0), ("Rest", "Order confirmed", 50.0)]))
+    cust = Customer(name="C")
+    db.add_all([boss, old, own, cust])
+    db.commit()
+    so = SalesOrder(order_number="SO-1", customer_id=cust.id, order_date="2026-12-22", vat_enabled=False,
+                    payment_term_id=old.id, stage="Confirmed", lines=[line()])
+    db.add(so)
+    db.flush()
+    ensure_due_records(db, so)
+    db.commit()
+    db.refresh(so)
+    invoices.receive_payment(so.id, 0, PaymentCreateIn(amount=300), db, boss)
+    assert so_effective_status(so) == "Waiting Deposit"  # the reported problem
+
+    own_before = own.milestones
+    assert upgrade_old_standard_terms(db) == 1 and upgrade_old_standard_terms(db) == 0  # second start changes nothing
+    ensure_due_records(db, so)
+    db.commit()
+    assert own.milestones == own_before
+    assert so_effective_status(so) == "Ready to Produce"
+    assert sorted((i.milestone_index, i.amount, i.milestone_trigger) for i in so.invoices) == [(0, 300, "order"), (1, 500, "production")]
+    sales_orders.advance_production_stage(so.id, db, boss)
+    assert payment_gate(so, so_milestones(so))["blocked"] and len(so.invoices) == 2  # 50% now holds the next step, not billed twice
+
+
 if __name__ == "__main__":
-    test_standard_term(); print("ok")
+    test_standard_term(); test_upgrade_old_term(); print("ok")

@@ -267,6 +267,32 @@ def standard_term(db: Session) -> PaymentTerm:
     return term
 
 
+def upgrade_old_standard_terms(db: Session) -> int:
+    """The first standard term asked for the 50% before production; move it, and the orders on it, to the current rule.
+
+    Matches only the untouched original (name, timing and percent of every stage), so a policy the Owner wrote is left alone.
+    """
+    old = [("Deposit 30% – order created", "Order confirmed", 30.0), ("50% – production", "Order confirmed", 50.0),
+           ("Final 20% – on delivery", "Delivery", 20.0)]
+    upgraded = 0
+    for term in db.query(PaymentTerm).all():
+        try:
+            stages = [(m["milestone"], m["trigger"], float(m["percent"])) for m in json.loads(term.milestones)]
+        except (ValueError, TypeError, KeyError):
+            continue  # other, older formats
+        if stages != old:
+            continue
+        term.milestones = json.dumps(STANDARD_TERM_MILESTONES)
+        # 50% records created early keep their amount and payments; only the stage name and timing follow the rule
+        for so in db.query(SalesOrder).filter(SalesOrder.payment_term_id == term.id).all():
+            for inv in so.invoices:
+                if inv.milestone_index == 1:
+                    inv.milestone_label = STANDARD_TERM_MILESTONES[1]["milestone"]
+                    inv.milestone_trigger = "production"
+        upgraded += 1
+    return upgraded
+
+
 def parse_term_milestones(term: Optional[PaymentTerm]) -> List[Dict]:
     if not term or not term.milestones:
         return []

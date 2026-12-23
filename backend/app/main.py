@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.database import Base, SessionLocal, engine
 from app.models.entities import SalesOrder
-from app.services.sales_workflow_service import backfill_contacts, ensure_due_records, standard_term
+from app.services.sales_workflow_service import backfill_contacts, ensure_due_records, standard_term, upgrade_old_standard_terms
 import app.models
 from app.api.v1 import api_router
 import asyncio
@@ -169,6 +169,7 @@ def ensure_standard_term():
     db = SessionLocal()
     try:
         standard_term(db)
+        upgrade_old_standard_terms(db)
         db.commit()
     except Exception:
         logger.exception("Could not create the standard payment term")
